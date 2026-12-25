@@ -98,6 +98,23 @@ func TestCachedWeighsNothing(t *testing.T) {
 	}
 }
 
+func TestMaskURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"Home":                                   "Home",
+		"https://a.example/p?q=1":                "https://a.example/p?q=1",
+		"https://a.example/p?X-Amz-Signature=ab": "https://a.example/p?X-Amz-Signature=hidden",
+		"/p?session_id=ab&b":                     "/p?session_id=hidden&b",
+		"https://a.example/p?sid=":               "https://a.example/p?sid=",
+		"https://a.example/u@b":                  "https://a.example/u@b",
+		"data:image/png;base64,AAAA":             "data:image/png;base64,...",
+		"https://a.example/#top":                 "https://a.example/#top",
+	} {
+		if got, _ := MaskURL(in); got != want {
+			t.Errorf("%s: have %s, want %s", in, got, want)
+		}
+	}
+}
+
 func TestProto(t *testing.T) {
 	for in, want := range map[string]string{"HTTP/1.1": "http/1.1", "HTTP/2.0": "h2", "http/2": "h2", "h3-29": "h3", "unknown": "", "": ""} {
 		if got := proto(in); got != want {

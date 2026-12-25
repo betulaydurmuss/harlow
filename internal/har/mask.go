@@ -58,6 +58,12 @@ func MaskURL(s string) (masked string, params []string) {
 		s = path + "?" + query
 	}
 	if hasFrag {
+		// Sign-in answers put tokens behind the #.
+		if strings.Contains(frag, "=") {
+			var more []string
+			frag, more = maskQuery(frag)
+			params = append(params, more...)
+		}
 		s += "#" + frag
 	}
 	return s, params
