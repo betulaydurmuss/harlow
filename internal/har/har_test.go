@@ -49,6 +49,22 @@ func TestReadChrome(t *testing.T) {
 	}
 }
 
+func TestReadLoose(t *testing.T) {
+	a := read(t, "\xef\xbb\xbf"+`{"x":[1,{"y":2}],"log":{"_v":{"z":1},"pages":null,"entries":[
+	{"startedDateTime":"not a date","time":"12.5","request":{"url":"http://a.example/"},"response":{"status":"204","content":null},"timings":null,"connection":7,"serverIPAddress":null},
+	{"response":{"status":302,"headers":[{"name":"location","value":"/next#x"}],"headersSize":100,"bodySize":20},"request":{"url":"https://a.example/go"}}]}}`)
+	if len(a.Entries) != 2 {
+		t.Fatalf("%d entries", len(a.Entries))
+	}
+	e := a.Entries[0]
+	if e.Time != 12.5 || e.Status != 204 || !e.Started.IsZero() || e.Conn != "7" || e.Weight != -1 || e.Size != -1 {
+		t.Errorf("%+v", e)
+	}
+	if e = a.Entries[1]; e.Redirect != key("https://a.example/next") || e.Weight != 120 {
+		t.Errorf("redirect or weight wrong: %+v", e)
+	}
+}
+
 func TestReadRefuses(t *testing.T) {
 	for _, s := range []string{"", "[]", "{}", `{"log":`, "<html>", `{"entries":[]}`} {
 		if _, err := Read(strings.NewReader(s)); err == nil {

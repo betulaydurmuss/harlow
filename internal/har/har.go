@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"hash/maphash"
 	"io"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -414,6 +415,17 @@ func (r rawEntry) entry() Entry {
 		}
 	}
 	e.Request, e.Headers = maskHeaders(r.Request.Headers), maskHeaders(r.Response.Headers)
+	to := string(r.Response.RedirectURL)
+	if to == "" && e.Status >= 300 && e.Status < 400 {
+		to = find(r.Response.Headers, "Location")
+	}
+	if to != "" {
+		if base, err := url.Parse(raw); err == nil {
+			if u, err := base.Parse(to); err == nil {
+				e.Redirect = key(u.String())
+			}
+		}
+	}
 	e.Weight = r.weight()
 	t := r.Timings
 	e.Timings = Timings{known(t.Blocked), known(t.DNS), known(t.Connect), known(t.SSL), known(t.Send), known(t.Wait), known(t.Receive)}
