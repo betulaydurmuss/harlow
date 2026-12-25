@@ -141,6 +141,7 @@ func (c *checker) run() {
 		c.blocking(p)
 		c.chain(p)
 		c.redirects(p)
+		c.reconnects(p)
 	}
 }
 
@@ -379,6 +380,33 @@ func (c *checker) redirects(p *page) {
 		}
 		g.Millis = max(g.Millis, took)
 		g.Detail = fmt.Sprintf("%s before the file, %s", plural(len(hops), "redirect"), Millis(took))
+	}
+}
+
+// reconnects checks for connections a host should not have needed.
+func (c *checker) reconnects(p *page) {
+	by := map[string][]*request{}
+	for _, r := range p.reqs {
+		if r.opened() && r.Host != "" {
+			by[r.Host] = append(by[r.Host], r)
+		}
+	}
+	for _, reqs := range by {
+		most := 2
+		if strings.HasPrefix(reqs[0].Proto, "http/") {
+			most = 6
+		}
+		if len(reqs) <= most {
+			continue
+		}
+		for _, r := range reqs {
+			g := c.host("reconnects", r)
+			g.Millis += r.Phases.DNS + r.Phases.Connect + r.Phases.TLS
+			if g.most < len(reqs) {
+				g.most = len(reqs)
+				g.Detail = fmt.Sprintf("%d connections on one page where %d would do", len(reqs), most)
+			}
+		}
 	}
 }
 

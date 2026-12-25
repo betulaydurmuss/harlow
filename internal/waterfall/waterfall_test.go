@@ -204,6 +204,7 @@ func TestFindings(t *testing.T) {
 		{"uncompressed", "", []call{doc(), mk(css, func(c *call) { c.size, c.weight = 50_000, 50_000 })}, "1 file, 50 KB, without Content-Encoding"},
 		{"heavy-image", "heavy-image 10KB", []call{doc(), mk(jpg, func(c *call) { c.weight = 20_000 })}, "20 KB of image/jpeg, more than 10 KB"},
 		{"unlisted-host", "third-party a.example", []call{doc(), mk(css, func(c *call) { c.url = "https://b.example/x.css" })}, "first asked for by www.shop.example/"},
+		{"reconnects", "", many(3, mk(jpg, func(c *call) { c.phases[1] = 30 })), "3 connections on one page where 2 would do"},
 		{"old-protocol", "", many(6, mk(jpg, func(c *call) { c.proto = "http/1.1" })), "6 requests over http/1.1"},
 		{"cookie-weight", "", []call{doc(), mk(jpg, func(c *call) { c.sent = []string{"Cookie: " + strings.Repeat("x", 1200)} })}, "1.2 KB of cookies with 1 static file"},
 		{"no-timing", "", []call{mk(doc(), func(c *call) { c.phases = [6]float64{} })}, "1 request without phases"},
