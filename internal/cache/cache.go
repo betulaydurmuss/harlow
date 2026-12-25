@@ -46,6 +46,7 @@ func seconds(s string) (time.Duration, bool) {
 func Read(get func(name string) string) Policy {
 	var p Policy
 	maxAge, hasMax := time.Duration(0), false
+	shared, hasShared := time.Duration(0), false
 	for d := range strings.SplitSeq(get("Cache-Control"), ",") {
 		k, v, _ := strings.Cut(strings.TrimSpace(d), "=")
 		switch strings.ToLower(strings.TrimSpace(k)) {
@@ -62,6 +63,10 @@ func Read(get func(name string) string) Policy {
 		case "max-age":
 			if n, ok := seconds(v); ok && !hasMax {
 				maxAge, hasMax = n, true
+			}
+		case "s-maxage":
+			if n, ok := seconds(v); ok && !hasShared {
+				shared, hasShared = n, true
 			}
 		}
 	}
@@ -87,6 +92,13 @@ func Read(get func(name string) string) Policy {
 	if p.NoStore || p.NoCache || p.VaryAll {
 		p.Lifetime = 0
 		p.Explicit = true
+	}
+	switch {
+	case p.NoStore || p.Private || p.NoCache:
+	case hasShared:
+		p.Shared = shared
+	case p.Public || p.Explicit:
+		p.Shared = p.Lifetime
 	}
 	return p
 }

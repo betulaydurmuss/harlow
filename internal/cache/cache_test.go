@@ -49,3 +49,16 @@ func TestLifetime(t *testing.T) {
 		}
 	}
 }
+
+func TestShared(t *testing.T) {
+	for _, c := range []struct {
+		control string
+		want    time.Duration
+	}{
+		{"max-age=60", time.Minute}, {"max-age=60, private", 0}, {"private, s-maxage=60", 0}, {"max-age=0, s-maxage=60", time.Minute}, {"no-store", 0}, {"s-maxage=0, max-age=60", 0},
+	} {
+		if got := policy("Cache-Control", c.control).Shared; got != c.want {
+			t.Errorf("%s: have %v, want %v", c.control, got, c.want)
+		}
+	}
+}
