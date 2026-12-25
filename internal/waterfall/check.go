@@ -142,6 +142,7 @@ func (c *checker) run() {
 		c.chain(p)
 		c.redirects(p)
 		c.reconnects(p)
+		c.limits(p)
 	}
 }
 
@@ -408,6 +409,51 @@ func (c *checker) reconnects(p *page) {
 			}
 		}
 	}
+}
+
+// limits checks the page against the budget.
+func (c *checker) limits(p *page) {
+	b := c.b
+	if b == nil {
+		return
+	}
+	over := func(name, have, want string) *group {
+		p.flags = append(p.flags, "over-budget")
+		g := c.hit("over-budget", KindPage, p.ID, p.Title+": "+name)
+		g.Page = p.ID
+		g.Detail = have + ", the budget is " + want
+		return g
+	}
+	times := func(name string, have float64, limit time.Duration) {
+		if limit > 0 && have > millis(limit) {
+			over(name, Millis(have), budget.Duration(limit)).Millis = have - millis(limit)
+		}
+	}
+	sizes := func(name string, have, limit int64) {
+		if limit > 0 && have > limit {
+			over(name, budget.Size(have), budget.Size(limit)).Bytes = have - limit
+		}
+	}
+	counts := func(name string, have, limit int) {
+		if limit > 0 && have > limit {
+			over(name, strconv.Itoa(have), strconv.Itoa(limit))
+		}
+	}
+	of := func(kind string) int64 {
+		for _, s := range p.Kinds {
+			if s.Kind == kind {
+				return s.Weight
+			}
+		}
+		return 0
+	}
+	times("load", p.Load, b.MaxLoad)
+	times("first byte", p.FirstByte, b.MaxFirstByte)
+	counts("requests", p.Requests, b.MaxRequests)
+	sizes("weight", p.Weight, b.MaxWeight)
+	sizes("scripts", of(Script), b.MaxScript)
+	sizes("images", of(Image), b.MaxImage)
+	counts("hosts", p.Hosts, b.MaxHosts)
 }
 
 // detail writes the details that need every request of the group.
