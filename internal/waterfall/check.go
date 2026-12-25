@@ -140,6 +140,7 @@ func (c *checker) run() {
 	for _, p := range c.pages {
 		c.blocking(p)
 		c.chain(p)
+		c.redirects(p)
 	}
 }
 
@@ -347,6 +348,38 @@ func (c *checker) chain(p *page) {
 	g := c.hit("deep-chain", KindPage, p.ID, p.Title, reqs...)
 	g.Millis = deep.End() - p.doc.End()
 	g.Detail = fmt.Sprintf("%s in a row: %s", plural(len(names), "file"), strings.Join(names, " > "))
+}
+
+// redirects checks for detours on the way to a file.
+func (c *checker) redirects(p *page) {
+	for _, r := range p.reqs {
+		if r.e.Redirect != 0 && slices.ContainsFunc(p.reqs, func(x *request) bool { return x.parent == r && x.e.Key == r.e.Redirect && x.e.Redirect != 0 }) {
+			continue // not the last hop
+		}
+		if r.e.Redirect == 0 {
+			continue
+		}
+		hops := []*request{r}
+		for q := r.parent; q != nil && q.e.Redirect == hops[0].e.Key; q = q.parent {
+			hops = append([]*request{q}, hops...)
+		}
+		if len(hops) < 2 && r.Kind != Document && p.doc.parent != r {
+			continue
+		}
+		g := c.file("redirects", hops[0])
+		if len(g.reqs) == 1 {
+			for _, h := range hops[1:] {
+				g.reqs = append(g.reqs, h)
+				h.Flags = append(h.Flags, "redirects")
+			}
+		}
+		took := 0.0
+		for _, h := range hops {
+			took += h.Time
+		}
+		g.Millis = max(g.Millis, took)
+		g.Detail = fmt.Sprintf("%s before the file, %s", plural(len(hops), "redirect"), Millis(took))
+	}
 }
 
 // detail writes the details that need every request of the group.
