@@ -30,6 +30,13 @@ var secretHeader = map[string]bool{
 // parameters in a URL, and returns the names of the parameters hidden.
 // Text that is not a URL comes back as it is.
 func MaskURL(s string) (masked string, params []string) {
+	if len(s) >= 5 && strings.EqualFold(s[:5], "data:") {
+		head, _, _ := strings.Cut(s, ",")
+		if len(head) > 100 {
+			head = "data:"
+		}
+		return head + ",...", nil
+	}
 	scheme, rest, ok := strings.Cut(s, "://")
 	if !ok && !strings.Contains(s, "?") {
 		return s, nil
