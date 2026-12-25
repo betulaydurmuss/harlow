@@ -66,6 +66,8 @@ func New(opt Options) *Server {
 		writeJSON(w, http.StatusOK, s.opt.Set.Infos())
 	}))
 	s.mux.Handle("GET /api/recordings/{id}", s.guard(s.view))
+	s.mux.Handle("GET /api/recordings/{id}/request", s.guard(s.request))
+	s.mux.Handle("GET /api/compare", s.guard(s.compare))
 	s.mux.Handle("GET /api/checks", s.guard(func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, waterfall.Checks)
 	}))
@@ -122,6 +124,44 @@ func (s *Server) view(w http.ResponseWriter, r *http.Request) {
 	if c := s.recording(w, r.PathValue("id")); c != nil {
 		writeJSON(w, http.StatusOK, View{c, c.Files()})
 	}
+}
+
+func (s *Server) request(w http.ResponseWriter, r *http.Request) {
+	c := s.recording(w, r.PathValue("id"))
+	if c == nil {
+		return
+	}
+	d, ok := c.Request(r.URL.Query().Get("id"))
+	if !ok {
+		writeError(w, http.StatusNotFound, "no such request in this recording")
+		return
+	}
+	writeJSON(w, http.StatusOK, d)
+}
+
+// compare sets page a of one recording beside page b of another; without
+// b it picks the page with the same address.
+func (s *Server) compare(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	before := s.recording(w, q.Get("before"))
+	if before == nil {
+		return
+	}
+	after := s.recording(w, q.Get("after"))
+	if after == nil {
+		return
+	}
+	p, ok := before.PageFor(q.Get("a"))
+	b := q.Get("b")
+	if ok && b == "" {
+		b = after.Match(p)
+	}
+	c, found := waterfall.Compare(before.Result, p.ID, after.Result, b)
+	if !ok || !found {
+		writeError(w, http.StatusNotFound, "no such page in this recording")
+		return
+	}
+	writeJSON(w, http.StatusOK, c)
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

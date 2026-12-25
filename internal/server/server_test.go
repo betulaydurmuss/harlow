@@ -41,12 +41,14 @@ func do(h http.Handler, method, url, body string) *httptest.ResponseRecorder {
 func TestReads(t *testing.T) {
 	h := New(Options{Set: set(t)})
 	for url, want := range map[string]string{
-		"/healthz":          "ok",
-		"/api/meta":         `"budget":true`,
-		"/api/recordings":   `"requests":93`,
-		"/api/recordings/1": `"files":[`,
-		"/api/checks":       "render-blocking",
-		"/":                 "<title>harlow",
+		"/healthz":                           "ok",
+		"/api/meta":                          `"budget":true`,
+		"/api/recordings":                    `"requests":93`,
+		"/api/recordings/1":                  `"files":[`,
+		"/api/recordings/1/request?id=r3":    `"path":[`,
+		"/api/checks":                        "render-blocking",
+		"/api/compare?before=1&after=2&a=p2": `"measures":[`,
+		"/":                                  "<title>harlow",
 	} {
 		w := do(h, "GET", url, "")
 		if w.Code != 200 || !strings.Contains(w.Body.String(), want) {
