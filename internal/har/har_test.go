@@ -90,3 +90,10 @@ func TestLimits(t *testing.T) {
 		t.Errorf("%d entries, %d dropped", len(a.Entries), a.Dropped)
 	}
 }
+
+func TestCachedWeighsNothing(t *testing.T) {
+	a := read(t, `{"log":{"entries":[{"_fromCache":"disk","response":{"status":200,"bodySize":900}}]}}`)
+	if e := a.Entries[0]; e.Weight != 0 || e.Cached != "disk" {
+		t.Errorf("%+v", e)
+	}
+}
