@@ -209,6 +209,21 @@ type initiator struct {
 	Stack *stack `json:"stack"`
 }
 
+// source is the URL of the resource that caused the request.
+func (i initiator) source() string {
+	if i.URL != "" {
+		return string(i.URL)
+	}
+	for s, n := i.Stack, 0; s != nil && n < 32; s, n = s.Parent, n+1 {
+		for _, f := range s.Frames {
+			if f.URL != "" {
+				return string(f.URL)
+			}
+		}
+	}
+	return ""
+}
+
 type rawPage struct {
 	ID      text `json:"id"`
 	Title   text `json:"title"`
@@ -384,7 +399,7 @@ func (r rawEntry) entry() Entry {
 		Page: string(r.Pageref), Started: date(r.Started), Time: max(0, r.Time.or(0)), Method: strings.ToUpper(clip(string(r.Request.Method))),
 		URL: clip(masked), Key: key(raw), Secrets: secrets, Status: int(r.Response.Status.or(0)), StatusText: clip(string(r.Response.StatusText)),
 		Size: int64(known(r.Response.Content.Size)), IP: strings.Trim(clip(string(r.IP)), "[]"), Conn: clip(string(r.Conn)), Priority: clip(string(r.Priority)),
-		Kind: strings.ToLower(clip(string(r.Kind))), InitiatorKind: clip(string(r.Initiator.Type)),
+		Kind: strings.ToLower(clip(string(r.Kind))), InitiatorKind: clip(string(r.Initiator.Type)), Initiator: key(r.Initiator.source()),
 		Cached: clip(string(r.Cached)), Error: clip(string(r.Response.Error)),
 	}
 	mime, _, _ := strings.Cut(string(r.Response.Content.Mime), ";")

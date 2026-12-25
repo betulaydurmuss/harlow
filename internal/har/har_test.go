@@ -44,6 +44,9 @@ func TestReadChrome(t *testing.T) {
 	if e.Timings.Connect != 20 || e.Timings.TLS != 30 || e.Timings.DNS != -1 {
 		t.Errorf("TLS must not count twice: %+v", e.Timings)
 	}
+	if e.Initiator != key("https://www.shop.example/") {
+		t.Error("the initiator is in the parent stack")
+	}
 }
 
 func TestReadRefuses(t *testing.T) {
