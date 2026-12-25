@@ -26,6 +26,9 @@ var secretHeader = map[string]bool{
 	"x-api-key": true, "x-auth-token": true, "x-csrf-token": true, "x-xsrf-token": true, "x-amz-security-token": true,
 }
 
+// urlHeader lists headers that hold a URL.
+var urlHeader = map[string]bool{"referer": true, "location": true, "content-location": true, "origin": true, "sourcemap": true}
+
 // MaskURL hides user names, passwords and the values of secret
 // parameters in a URL, and returns the names of the parameters hidden.
 // Text that is not a URL comes back as it is.
@@ -94,6 +97,8 @@ func maskHeaders(hs []Header) []Header {
 		switch {
 		case secretHeader[name]:
 			h.Value = fmt.Sprintf("(%s, %d bytes)", hidden, len(h.Value))
+		case urlHeader[name]:
+			h.Value, _ = MaskURL(h.Value)
 		}
 		out = append(out, Header{clip(h.Name), clip(h.Value)})
 	}

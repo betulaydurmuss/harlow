@@ -98,6 +98,29 @@ func TestCachedWeighsNothing(t *testing.T) {
 	}
 }
 
+func TestSecretsAreNotKept(t *testing.T) {
+	a := read(t, `{"log":{"entries":[{"request":{"url":"https://u:pw@a.example/x?id=7&access_token=hush1&tokenizer=ok#id_token=hush2",
+	"headers":[{"name":"Authorization","value":"Bearer hush3"},{"name":"Referer","value":"https://a.example/?api_key=hush4"}]},
+	"response":{"headers":[{"name":"Set-Cookie","value":"sid=hush5"},{"name":"X-Note","value":"a\u001b[31mb"}]}}]}}`)
+	e := a.Entries[0]
+	all := e.URL
+	for _, h := range append(e.Request, e.Headers...) {
+		all += "|" + h.Value
+	}
+	if strings.Contains(all, "hush") || strings.Contains(all, "pw") || strings.Contains(all, "\x1b") {
+		t.Errorf("kept a secret or a control character: %s", all)
+	}
+	if !strings.Contains(e.URL, "id=7") || !strings.Contains(e.URL, "tokenizer=ok") {
+		t.Errorf("hid too much: %s", e.URL)
+	}
+	if strings.Join(e.Secrets, " ") != "access_token id_token" {
+		t.Errorf("secrets %v", e.Secrets)
+	}
+	if e.Sent("authorization") != "(hidden, 12 bytes)" {
+		t.Errorf("have %q", e.Sent("authorization"))
+	}
+}
+
 func TestMaskURL(t *testing.T) {
 	for in, want := range map[string]string{
 		"Home":                                   "Home",
