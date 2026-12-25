@@ -94,6 +94,9 @@ func TestLists(t *testing.T) {
 	}{
 		"pages":    {func(b *strings.Builder, f string) error { return Pages(b, r.Pages, f) }, []string{"Trail boot"}},
 		"requests": {func(b *strings.Builder, f string) error { return Requests(b, r, "p2", f) }, []string{"boot-18.jpg", "cached"}},
+		"hosts":    {func(b *strings.Builder, f string) error { return Hosts(b, r.Hosts, f) }, []string{"tags.metrics.example", "outside"}},
+		"cache":    {func(b *strings.Builder, f string) error { return Cache(b, r, f) }, []string{"checked only", "kept 1y"}},
+		"checks":   {func(b *strings.Builder, f string) error { return Checks(b, f) }, []string{"queued", "budget"}},
 	} {
 		var b strings.Builder
 		if err := x.write(&b, Table); err != nil {
@@ -107,6 +110,18 @@ func TestLists(t *testing.T) {
 		if x.write(&b, "xml") == nil {
 			t.Errorf("%s: took xml", name)
 		}
+	}
+}
+
+func TestRequest(t *testing.T) {
+	r := recording(t, false)
+	d, _ := r.Request("r25")
+	for _, f := range []string{Table, Markdown} {
+		var b strings.Builder
+		if err := Request(&b, d, f); err != nil {
+			t.Fatal(err)
+		}
+		has(t, b.String(), "icons.css", "theme.css", "deep-chain", "lookup")
 	}
 }
 

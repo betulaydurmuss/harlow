@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/betulaydurmuss/harlow/internal/budget"
 	"github.com/betulaydurmuss/harlow/internal/store"
@@ -327,4 +328,100 @@ func bar(q waterfall.Request, end float64) string {
 	to := max(at(q.End()), from+1)
 	sent = min(sent, to-1)
 	return strings.Repeat(" ", from) + strings.Repeat(".", sent-from) + strings.Repeat("#", to-sent) + strings.Repeat(" ", barWidth-to)
+}
+
+// Request writes one request in full.
+func Request(w io.Writer, d waterfall.Detail, format string) error {
+	if err := checkFormat(format); err != nil {
+		return err
+	}
+	if format == JSON {
+		return writeJSON(w, d)
+	}
+	mk := format == Markdown
+	var b strings.Builder
+	title := fmt.Sprintf("%s  %s %s", d.ID, d.Method, d.URL)
+	if mk {
+		title = "# " + md(title)
+	}
+	fmt.Fprintf(&b, "%s\n\n", title)
+	third := "no"
+	if d.Third {
+		third = "yes"
+	}
+	table(&b, mk, []string{"field", "value"}, [][]string{
+		{"answer", strings.TrimSpace(answer(d.Request) + " " + d.StatusText + " " + d.Error)}, {"kind", d.Kind + " " + d.Mime}, {"weight", weight(d.Request) + ", " + size(d.Size) + " unpacked"},
+		{"protocol", orDash(d.Proto)}, {"server", orDash(d.IP)}, {"outside host", third}, {"cache", d.Keep}, {"started", d.At.Format(time.RFC3339Nano)},
+	})
+	b.WriteString("\n")
+	p := d.Phases
+	rows := [][]string{}
+	for _, x := range []struct {
+		name string
+		ms   float64
+	}{{"queue", p.Queue}, {"lookup", p.DNS}, {"connect", p.Connect}, {"tls", p.TLS}, {"send", p.Send}, {"wait", p.Wait}, {"receive", p.Receive}, {"total", d.Time}} {
+		rows = append(rows, []string{x.name, waterfall.Millis(x.ms)})
+	}
+	table(&b, mk, []string{"phase", "time"}, rows)
+	b.WriteString("\n")
+	rows = rows[:0]
+	for i, q := range d.Path {
+		rows = append(rows, []string{strconv.Itoa(i + 1), q.ID, waterfall.Millis(q.Start), waterfall.Millis(q.Time), clip(q.URL, 90)})
+	}
+	table(&b, mk, []string{"step", "request", "start", "took", "asked for by the one above"}, rows)
+	if len(d.Findings) > 0 {
+		b.WriteString("\n")
+		rows = rows[:0]
+		for _, f := range d.Findings {
+			rows = append(rows, []string{f.Level, f.Code, f.Detail})
+		}
+		table(&b, mk, []string{"level", "finding", "detail"}, rows)
+	}
+	_, err := io.WriteString(w, b.String())
+	return err
+}
+
+// Hosts lists server names.
+func Hosts(w io.Writer, hs []waterfall.Host, format string) error {
+	rows := make([][]string, 0, len(hs))
+	for _, h := range hs {
+		who := "own"
+		if h.Third {
+			who = "outside"
+		}
+		rows = append(rows, []string{
+			h.Host, who, strconv.Itoa(h.Requests), size(h.Weight), orDash(strings.Join(h.Protos, " ")), strconv.Itoa(h.Connections),
+			waterfall.Millis(h.Connecting), waterfall.Millis(h.Wait), waterfall.Millis(h.MaxWait), waterfall.Millis(h.Queue), orDash(strings.Join(h.Flags, " ")),
+		})
+	}
+	return list(w, format, hs, []string{"host", "whose", "requests", "weight", "protocol", "connections", "connecting", "median wait", "longest wait", "longest queue", "findings"}, rows)
+}
+
+// Cache lists static files with what their headers allow.
+func Cache(w io.Writer, r *store.Recording, format string) error {
+	files := r.Files()
+	rows := make([][]string, 0, len(files))
+	for _, f := range files {
+		again := "no"
+		if f.Checked {
+			again = "checked only"
+		} else if f.Again {
+			again = "yes"
+		}
+		rows = append(rows, []string{clip(f.Host+f.Path, 70), f.Kind, size(f.Weight), f.Keep, again, strconv.Itoa(f.Loads), strconv.Itoa(f.Cached), orDash(f.Level)})
+	}
+	return list(w, format, files, []string{"file", "kind", "weight", "lifetime", "again a day later", "downloads", "from cache", "level"}, rows)
+}
+
+// Checks lists the findings harlow can raise.
+func Checks(w io.Writer, format string) error {
+	rows := make([][]string, 0, len(waterfall.Checks))
+	for _, c := range waterfall.Checks {
+		needs := "-"
+		if c.Budget {
+			needs = "budget"
+		}
+		rows = append(rows, []string{c.Level, c.Code, needs, c.Title})
+	}
+	return list(w, format, waterfall.Checks, []string{"level", "finding", "needs", "title"}, rows)
 }
