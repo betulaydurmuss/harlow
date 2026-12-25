@@ -152,5 +152,52 @@ func before() site {
 	}
 }
 
+// after is the shop once it was tidied up: bundled and compressed files
+// with hashes in their names, HTTP/2 everywhere, smaller images.
+func after() site {
+	home, list, item := www+"/", www+"/c/boots", www+"/p/trail-boot-41"
+	common := func(doc string) []file {
+		app := static + "/js/app.4f1c9e27.js"
+		return []file{
+			style(static+"/css/shop.b81d03ea.css", doc, 118_000).with(packed).with(keep(year)),
+			script(app, doc, 341_000).with(packed).with(deferred).with(keep(year)),
+			font(static+"/fonts/text.woff2", doc, 41_000), font(fonts+"/display.woff2", doc, 38_000),
+			image(static+"/img/logo.9ac4417d.webp", doc, 6_000).with(keep(year)),
+			data(api+"/v1/session", app, 900, 90).with(func(f *file) { f.sent = []string{"Authorization: Bearer demo"} }),
+			data(api+"/v1/menu", doc, 14_000, 70),
+			script(tags+"/t.js", doc, 92_000).with(packed).with(late).with(keep("max-age=7200")),
+		}
+	}
+	photo := func(doc, name string, n, size int) []file {
+		var out []file
+		for i := range n {
+			out = append(out, image(fmt.Sprintf("%s/%s-%d.webp", photos, name, i+1), doc, size+i*2000).with(keep("public, max-age=7776000")))
+		}
+		return out
+	}
+	first := append([]file{page(home, 71_000, 130)}, common(home)...)
+	first = append(first, image(photos+"/hero-winter.webp", home, 148_000).with(keep("public, max-age=7776000")), data(api+"/v1/recommended", static+"/js/app.4f1c9e27.js", 9_000, 110))
+	first = append(first, photo(home, "teaser", 8, 21_000)...)
+	second := append([]file{page(list, 104_000, 150)}, common(list)...)
+	second = append(second, photo(list, "boot", 18, 16_000)...)
+	second = append(second, data(api+"/v1/stock?list=boots", static+"/js/app.4f1c9e27.js", 22_000, 120))
+	third := append([]file{page(item, 79_000, 140)}, common(item)...)
+	third = append(third, photo(item, "trail-boot-41", 6, 52_000)...)
+	third = append(third, script(static+"/js/zoom.03bd77f1.js", item, 74_000).with(packed).with(deferred).with(keep("max-age=86400")),
+		data(api+"/v1/reviews?item=41", static+"/js/app.4f1c9e27.js", 31_000, 640))
+	return site{
+		start: day.AddDate(0, 0, 3),
+		hosts: map[string]host{
+			"www.shop.example": {"192.0.2.10", "h2", 38, false}, "static.shop.example": {"192.0.2.20", "h2", 24, false},
+			"photos.shop.example": {"192.0.2.20", "h2", 24, false}, "api.shop.example": {"192.0.2.40", "h2", 44, false},
+			"fonts.typehouse.example": {"198.51.100.7", "h2", 22, false}, "tags.metrics.example": {"198.51.100.21", "h2", 25, false},
+		},
+		visits: []visit{{"Home", first}, {"Boots", second}, {"Trail boot", third}},
+	}
+}
+
 // WriteBefore writes the recording of the shop as it was.
 func WriteBefore(w io.Writer) error { return before().write(w) }
+
+// WriteAfter writes the recording made three days later.
+func WriteAfter(w io.Writer) error { return after().write(w) }

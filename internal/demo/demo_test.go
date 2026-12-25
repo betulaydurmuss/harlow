@@ -48,9 +48,21 @@ func TestBeforeShowsNearlyEverything(t *testing.T) {
 	}
 }
 
+func TestAfterIsBetter(t *testing.T) {
+	before, after := result(t, WriteBefore), result(t, WriteAfter)
+	if after.Summary.Bad != 0 || after.Summary.Warn == 0 || after.Summary.Warn > 4 {
+		t.Errorf("%+v", after.Findings)
+	}
+	for i, p := range after.Pages {
+		if q := before.Pages[i]; p.Load >= q.Load || p.Weight >= q.Weight || p.URL != q.URL {
+			t.Errorf("%s did not improve", p.Title)
+		}
+	}
+}
+
 func TestOnlyDocumentationAddresses(t *testing.T) {
 	nets := []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("198.51.100.0/24"), netip.MustParsePrefix("203.0.113.0/24")}
-	for _, s := range []site{before()} {
+	for _, s := range []site{before(), after()} {
 		for name, h := range s.hosts {
 			ip := netip.MustParseAddr(h.ip)
 			if !strings.HasSuffix(name, ".example") || !nets[0].Contains(ip) && !nets[1].Contains(ip) && !nets[2].Contains(ip) {
