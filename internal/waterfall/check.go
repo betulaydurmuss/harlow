@@ -139,6 +139,7 @@ func (c *checker) run() {
 	c.protocols()
 	for _, p := range c.pages {
 		c.blocking(p)
+		c.chain(p)
 	}
 }
 
@@ -319,6 +320,33 @@ func (c *checker) blocking(p *page) {
 		last := slices.MaxFunc(reqs, func(a, b *request) int { return cmp.Compare(a.End(), b.End()) })
 		g.Detail = fmt.Sprintf("%s held the page for %s after it arrived, the last one %s", plural(len(reqs), "file"), Millis(held), last.Name)
 	}
+}
+
+// chain checks how many files had to be found one after another.
+func (c *checker) chain(p *page) {
+	deep := p.doc
+	for _, r := range p.reqs {
+		if (p.Load < 0 || r.Start <= p.Load) && r.Kind != Data && r.Depth > deep.Depth {
+			deep = r
+		}
+	}
+	var reqs []*request
+	var names []string
+	for r := deep; r != nil; r = r.parent {
+		reqs = append(reqs, r)
+		// A redirect is counted by its own check.
+		if r.Status < 300 || r.Status >= 400 {
+			names = append(names, r.Name)
+		}
+	}
+	if len(names) <= c.lim.MaxDepth {
+		return
+	}
+	slices.Reverse(reqs)
+	slices.Reverse(names)
+	g := c.hit("deep-chain", KindPage, p.ID, p.Title, reqs...)
+	g.Millis = deep.End() - p.doc.End()
+	g.Detail = fmt.Sprintf("%s in a row: %s", plural(len(names), "file"), strings.Join(names, " > "))
 }
 
 // detail writes the details that need every request of the group.

@@ -195,6 +195,7 @@ func TestFindings(t *testing.T) {
 		{"slow-server", "max-wait 30ms", []call{doc()}, "40ms before the first byte, more than 30ms"},
 		{"queued", "", []call{doc(), mk(css, func(c *call) { c.phases[0] = 400 })}, "1 request waited more than 300ms to be sent, the longest 400ms, over h2"},
 		{"render-blocking", "", []call{doc(), mk(css, func(c *call) { c.phases[4] = 1500 })}, "1 file held the page for 1.6s"},
+		{"deep-chain", "max-depth 2", []call{doc(), css, mk(jpg, func(c *call) { c.by, c.at = cdn+"a.css", 200 })}, "3 files in a row: / > a.css > a.jpg"},
 		{"no-lifetime", "", []call{doc(), mk(css, func(c *call) { c.keep = "" })}, "1 file, 900 B, without Cache-Control"},
 		{"short-lifetime", "", []call{doc(), mk(css, func(c *call) { c.keep = "max-age=60" })}, "kept 1m; want at least 7d"},
 		{"no-validator", "", []call{doc(), mk(css, func(c *call) { c.etag = "" })}, "1 file with neither"},
