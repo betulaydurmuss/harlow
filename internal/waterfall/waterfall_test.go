@@ -1,0 +1,169 @@
+package waterfall
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/betulaydurmuss/harlow/internal/budget"
+	"github.com/betulaydurmuss/harlow/internal/har"
+)
+
+// call describes one request of a test page; start and phases are in
+// milliseconds.
+type call struct {
+	url, by, kind, prio string
+	at                  int
+	phases              [6]float64 // blocked, connect, send, wait, receive, dns
+	status              int
+	size, weight        int
+	keep, etag          string
+	proto               string
+	headers             []string
+	sent                []string
+	to                  string
+	cached, page        string
+	mime                string
+}
+
+const base = "2026-12-14T09:00:"
+
+func at(ms int) string {
+	sec := ms / 1000
+	return base + string(rune('0'+sec/10)) + string(rune('0'+sec%10)) + "." + string(rune('0'+ms%1000/100)) + string(rune('0'+ms%100/10)) + string(rune('0'+ms%10)) + "Z"
+}
+
+func headers(lines []string) []map[string]string {
+	out := []map[string]string{}
+	for _, l := range lines {
+		k, v, _ := strings.Cut(l, ": ")
+		out = append(out, map[string]string{"name": k, "value": v})
+	}
+	return out
+}
+
+type m = map[string]any
+
+// build turns calls into a recording by way of a HAR file. pages are ids
+// with their start in milliseconds.
+func build(t *testing.T, pages []m, calls ...call) *har.Archive {
+	t.Helper()
+	entries := []m{}
+	for _, c := range calls {
+		if c.status == 0 {
+			c.status = 200
+		}
+		if c.status < 0 {
+			c.status = 0
+		}
+		if c.proto == "" {
+			c.proto = "h2"
+		}
+		got := c.headers
+		if c.keep != "" {
+			got = append(got, "Cache-Control: "+c.keep)
+		}
+		if c.etag != "" {
+			got = append(got, "ETag: "+c.etag)
+		}
+		p := c.phases
+		e := m{
+			"pageref": c.page, "startedDateTime": at(c.at), "time": p[0] + p[1] + p[2] + p[3] + p[4] + p[5],
+			"request":   m{"method": "GET", "url": c.url, "headers": headers(c.sent)},
+			"response":  m{"status": c.status, "httpVersion": c.proto, "headers": headers(got), "content": m{"size": c.size, "mimeType": c.mime}, "redirectURL": c.to, "_transferSize": c.weight},
+			"timings":   m{"blocked": p[0], "connect": p[1], "send": p[2], "wait": p[3], "receive": p[4], "dns": p[5]},
+			"_priority": c.prio, "_resourceType": c.kind, "_initiator": m{"type": "parser", "url": c.by},
+		}
+		if c.cached != "" {
+			e["_fromCache"] = c.cached
+		}
+		entries = append(entries, e)
+	}
+	b, err := json.Marshal(m{"log": m{"version": "1.2", "pages": pages, "entries": entries}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := har.Read(strings.NewReader(string(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+const (
+	home = "https://www.shop.example/"
+	cdn  = "https://static.shop.example/"
+	year = "max-age=31536000"
+)
+
+// quick are phases that raise nothing.
+var quick = [6]float64{0, 0, 1, 40, 9, 0}
+
+func doc() call {
+	return call{url: home, kind: "document", prio: "VeryHigh", phases: quick, keep: "no-store", weight: 9000}
+}
+
+func analyze(t *testing.T, bud string, calls ...call) *Result {
+	t.Helper()
+	return Analyze(build(t, nil, calls...), rules(t, bud))
+}
+
+func rules(t *testing.T, s string) *budget.Budget {
+	t.Helper()
+	if s == "" {
+		return nil
+	}
+	b, err := budget.Load(strings.NewReader(s), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func codes(res *Result) string {
+	var out []string
+	for _, f := range res.Findings {
+		out = append(out, f.Code)
+	}
+	return strings.Join(out, " ")
+}
+
+func TestPhasesAndPage(t *testing.T) {
+	res := analyze(t, "",
+		doc(),
+		call{url: cdn + "a.css", by: home, kind: "stylesheet", prio: "VeryHigh", at: 60, phases: quick, keep: year, etag: "1", weight: 500},
+		call{url: cdn + "f.woff2", by: cdn + "a.css", kind: "font", prio: "High", at: 115, phases: quick, keep: year, etag: "1", weight: 700},
+		call{url: "https://tags.metrics.example/t.js", by: home, kind: "script", prio: "Low", at: 61, phases: [6]float64{0, 0, 1, 200, 9, 0}, weight: 300},
+	)
+	p := res.Pages[0]
+	if p.FirstByte != 41 || p.Unblocked != 110 || p.Finish != 271 || p.Requests != 4 || p.Hosts != 3 || p.Third != 1 || p.Weight != 10500 {
+		t.Errorf("%+v", p)
+	}
+	if strings.Join(p.Chain, " ") != "r1 r2" {
+		t.Errorf("chain %v", p.Chain)
+	}
+	f := res.Requests[3]
+	if f.Name != "f.woff2" || f.Depth != 3 || f.Parent != "r2" || f.Blocking || f.Third {
+		t.Errorf("%+v", f)
+	}
+	if s := res.Requests[2]; s.Blocking || !s.Third {
+		t.Errorf("a deferred outside script: %+v", s)
+	}
+	if codes(res) != "" {
+		t.Errorf("found %s", codes(res))
+	}
+}
+
+func TestChecksAreComplete(t *testing.T) {
+	seen := map[string]bool{}
+	last := 4
+	for _, c := range Checks {
+		if seen[c.Code] || c.Title == "" || c.Why == "" || c.Fix == "" || Rank(c.Level) == 0 || Rank(c.Level) > last {
+			t.Errorf("%+v", c)
+		}
+		seen[c.Code], last = true, Rank(c.Level)
+	}
+	if CheckFor("x").Why != "" {
+		t.Error("x is no check")
+	}
+}
