@@ -1,0 +1,20 @@
+# Serves the HAR files in ./recordings read-only, checked against
+# ./site.budget. The container listens on all of its own interfaces, but
+# the panel is published on the loopback interface of the host only.
+services:
+  harlow:
+    build:
+      context: ..
+    image: harlow:local
+    command: ["serve", "-addr", "0.0.0.0:8772", "-listen-any", "-max-upload", "0", "-budget", "/site.budget", "/recordings/*.har"]
+    environment:
+      HARLOW_TOKEN: ${HARLOW_TOKEN:-change-me}
+    volumes:
+      - ./recordings:/recordings:ro
+      - ./site.budget:/site.budget:ro
+    ports:
+      - "127.0.0.1:8772:8772"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
