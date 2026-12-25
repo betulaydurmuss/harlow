@@ -35,6 +35,13 @@ func MaskURL(s string) (masked string, params []string) {
 		return s, nil
 	}
 	if ok {
+		host := len(rest)
+		if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+			host = i
+		}
+		if i := strings.LastIndexByte(rest[:host], '@'); i >= 0 {
+			rest = hidden + rest[i:]
+		}
 		s = scheme + "://" + rest
 	}
 	s, frag, hasFrag := strings.Cut(s, "#")
