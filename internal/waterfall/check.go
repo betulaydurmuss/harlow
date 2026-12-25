@@ -180,6 +180,10 @@ func (c *checker) waiting(r *request) {
 	if r.Cached != "" {
 		return
 	}
+	if over := r.Phases.Wait - millis(c.lim.MaxWait); over > 0 && r.e.Kind != "websocket" && r.e.Kind != "eventsource" {
+		g := c.file("slow-server", r)
+		g.Millis = max(g.Millis, over)
+	}
 }
 
 // keeping checks how long static files of the site may be cached.
