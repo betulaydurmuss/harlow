@@ -77,6 +77,7 @@ func Read(get func(name string) string) Policy {
 	modified, modErr := http.ParseTime(get("Last-Modified"))
 	p.Validator = get("ETag") != "" || modErr == nil
 	p.VaryAll = strings.TrimSpace(get("Vary")) == "*"
+	p.Age, _ = seconds(get("Age"))
 	switch exp := get("Expires"); {
 	case hasMax:
 		p.Lifetime, p.Explicit = maxAge, true
@@ -102,6 +103,9 @@ func Read(get func(name string) string) Policy {
 	}
 	return p
 }
+
+// Left is how long the answer was still fresh when it arrived.
+func (p Policy) Left() time.Duration { return max(0, p.Lifetime-p.Age) }
 
 // String says the policy in a few words.
 func (p Policy) String() string {

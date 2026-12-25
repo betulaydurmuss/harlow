@@ -62,3 +62,13 @@ func TestShared(t *testing.T) {
 		}
 	}
 }
+
+func TestAgeAndValidator(t *testing.T) {
+	p := policy("Cache-Control", "max-age=60", "Age", "50", "ETag", `"a"`)
+	if p.Left() != 10*time.Second || !p.Validator {
+		t.Errorf("%+v", p)
+	}
+	if p := policy("Cache-Control", "max-age=60", "Age", "500"); p.Left() != 0 || p.Validator {
+		t.Errorf("%+v", p)
+	}
+}
