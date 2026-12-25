@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -42,11 +43,36 @@ func TestCommands(t *testing.T) {
 		{"request -id r3 BEFORE", 0, "https://www.shop.example/"},
 		{"hosts BEFORE", 0, "fonts.typehouse.example"},
 		{"cache -format json BEFORE", 0, `"lifetime"`},
+		{"compare BEFORE AFTER", 0, "first byte"},
+		{"compare -page p2 -with p3 BEFORE AFTER", 0, "Boots > Trail boot"},
+		{"scrub AFTER", 0, `"log"`},
+		{"budget -example", 0, "first-party"},
+		{"budget -from AFTER", 0, "# Drafted from shop-after.har"},
+		{"budget BUDGET", 0, "shop.budget is a valid budget"},
 		{"checks", 0, "render-blocking"},
 	} {
 		args := strings.Fields(strings.NewReplacer("BEFORE", before, "AFTER", after, "BUDGET", f("shop.budget")).Replace(c.args))
 		if code, out, stderr := call(args...); code != c.code || !strings.Contains(out, c.want) {
 			t.Errorf("%s: exit %d, no %q in %.300s%s", c.args, code, c.want, out, stderr)
 		}
+	}
+}
+
+func TestScrubToFile(t *testing.T) {
+	f := demoDir(t)
+	out := f("clean.har")
+	code, _, stderr := call("scrub", "-o", out, f("shop-before.har"))
+	if code != 0 || !strings.Contains(stderr, "took out 22 cookies, 3 credential headers") {
+		t.Fatal(code, stderr)
+	}
+	b, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "demo-key") || strings.Contains(string(b), "Bearer") {
+		t.Error("left a secret")
+	}
+	if code, out, _ := call("audit", out); code != 0 || !strings.Contains(out, "3 pages, 93 requests") {
+		t.Error("the scrubbed copy reads differently")
 	}
 }
