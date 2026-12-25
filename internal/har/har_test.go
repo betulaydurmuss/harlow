@@ -1,0 +1,43 @@
+package har
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func read(t *testing.T, s string) *Archive {
+	t.Helper()
+	a, err := Read(strings.NewReader(s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+const one = `{"log":{"version":"1.2","creator":{"name":"WebInspector","version":"537.36"},
+"pages":[{"startedDateTime":"2026-12-14T09:00:00.000Z","id":"page_1","title":"Home","pageTimings":{"onContentLoad":410.5,"onLoad":null}}],
+"entries":[{"pageref":"page_1","startedDateTime":"2026-12-14T11:00:00.250+02:00","time":120.4,
+ "request":{"method":"get","url":"https://www.shop.example/a.js?v=2","httpVersion":"http/2.0","headers":[{"name":"cookie","value":"sid=12345678"}]},
+ "response":{"status":200,"statusText":"","httpVersion":"h2","headers":[{"name":"Content-Type","value":"text/javascript"},{"name":"set-cookie","value":"a=b"}],
+  "content":{"size":5000,"mimeType":"Text/JavaScript; charset=utf-8","text":"secret body"},"redirectURL":"","headersSize":-1,"bodySize":-1,"_transferSize":1800},
+ "timings":{"blocked":1.5,"dns":-1,"connect":50,"ssl":30,"send":0.1,"wait":60,"receive":8.8},
+ "serverIPAddress":"[2001:db8::1]","connection":"443","_priority":"High","_resourceType":"script",
+ "_initiator":{"type":"script","stack":{"callFrames":[],"parent":{"callFrames":[{"url":"https://www.shop.example/"}]}}}}]}}`
+
+func TestReadChrome(t *testing.T) {
+	a := read(t, one)
+	if a.Version != "1.2" || a.Creator != "WebInspector 537.36" || len(a.Pages) != 1 || len(a.Entries) != 1 {
+		t.Fatalf("%+v", a)
+	}
+	if p := a.Pages[0]; p.DOMReady != 410.5 || p.Load != -1 || p.Title != "Home" {
+		t.Errorf("page %+v", p)
+	}
+	e := a.Entries[0]
+	if e.Method != "GET" || e.Proto != "h2" || e.Mime != "text/javascript" || e.Weight != 1800 || e.Size != 5000 || e.IP != "2001:db8::1" || e.CookieBytes != 12 {
+		t.Errorf("entry %+v", e)
+	}
+	if !e.Started.Equal(time.Date(2026, 12, 14, 9, 0, 0, 250e6, time.UTC)) {
+		t.Errorf("started %v", e.Started)
+	}
+}
