@@ -152,6 +152,9 @@ func TestPhasesAndPage(t *testing.T) {
 	if codes(res) != "" {
 		t.Errorf("found %s", codes(res))
 	}
+	if p.Again != 2 || p.AgainWeight != 9300 {
+		t.Errorf("a day later: %d, %d", p.Again, p.AgainWeight)
+	}
 }
 
 func TestSplitWithoutPages(t *testing.T) {

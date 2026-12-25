@@ -464,6 +464,7 @@ func (p *page) measure() {
 		if r.Blocking && r.End() > last.End() {
 			last = r
 		}
+		p.revisit(r)
 	}
 	p.Hosts = len(hosts)
 	p.FirstByte = p.doc.End() - p.doc.Phases.Receive
@@ -477,6 +478,19 @@ func (p *page) measure() {
 	for r := last; r != nil; r = r.parent {
 		r.Critical = true
 	}
+}
+
+// revisit counts what r costs a visitor who comes back a day later.
+func (p *page) revisit(r *request) {
+	if r.Method != http.MethodGet || r.Status != 200 && r.Status != 304 || r.cache.Left() >= 24*time.Hour || strings.HasPrefix(r.URL, "data:") {
+		return
+	}
+	if r.cache.Validator && !r.cache.NoStore && r.static() {
+		p.Asked++
+		return
+	}
+	p.Again++
+	p.AgainWeight += max(0, r.Weight)
 }
 
 // finish fills in what needs the requests' ids and the findings.
