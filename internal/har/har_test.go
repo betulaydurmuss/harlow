@@ -145,3 +145,19 @@ func TestProto(t *testing.T) {
 		}
 	}
 }
+
+func FuzzRead(f *testing.F) {
+	f.Add(one)
+	f.Add(`{"log":{"entries":[{"time":"NaN","response":{"content":{"size":1e400}}}]}}`)
+	f.Fuzz(func(t *testing.T, s string) {
+		a, err := Read(strings.NewReader(s))
+		if err != nil {
+			return
+		}
+		for _, e := range a.Entries {
+			if e.Time < 0 || e.Weight < -1 || strings.ContainsAny(e.URL, "\x1b\n\r") {
+				t.Errorf("%+v", e)
+			}
+		}
+	})
+}
