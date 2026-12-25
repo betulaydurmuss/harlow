@@ -92,7 +92,8 @@ func TestLists(t *testing.T) {
 		write func(*strings.Builder, string) error
 		want  []string
 	}{
-		"pages": {func(b *strings.Builder, f string) error { return Pages(b, r.Pages, f) }, []string{"Trail boot"}},
+		"pages":    {func(b *strings.Builder, f string) error { return Pages(b, r.Pages, f) }, []string{"Trail boot"}},
+		"requests": {func(b *strings.Builder, f string) error { return Requests(b, r, "p2", f) }, []string{"boot-18.jpg", "cached"}},
 	} {
 		var b strings.Builder
 		if err := x.write(&b, Table); err != nil {
@@ -105,6 +106,19 @@ func TestLists(t *testing.T) {
 		}
 		if x.write(&b, "xml") == nil {
 			t.Errorf("%s: took xml", name)
+		}
+	}
+}
+
+func TestBar(t *testing.T) {
+	q := waterfall.Request{Start: 50, Time: 50, Phases: waterfall.Phases{Queue: 25}}
+	want := strings.Repeat(" ", 16) + strings.Repeat(".", 8) + strings.Repeat("#", 8)
+	if got := bar(q, 100); got != want {
+		t.Errorf("%q", got)
+	}
+	for _, q := range []waterfall.Request{{}, {Start: 100}, {Start: 99.9, Time: 0.1}} {
+		if got := bar(q, 100); len(got) != barWidth || !strings.Contains(got, "#") {
+			t.Errorf("%q", got)
 		}
 	}
 }

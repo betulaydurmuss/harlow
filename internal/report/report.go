@@ -279,6 +279,26 @@ func auditMarkdown(b *strings.Builder, r *store.Recording, budgetName string, fs
 	}
 }
 
+// Requests lists requests with a small waterfall.
+func Requests(w io.Writer, r *store.Recording, page, format string) error {
+	reqs := []waterfall.Request{}
+	ends := map[string]float64{}
+	for _, q := range r.Requests {
+		if page != "" && q.Page != page {
+			continue
+		}
+		reqs = append(reqs, q)
+		ends[q.Page] = max(ends[q.Page], q.End())
+	}
+	rows := make([][]string, 0, len(reqs))
+	for _, q := range reqs {
+		rows = append(rows, []string{
+			q.ID, bar(q, ends[q.Page]), waterfall.Millis(q.Start), waterfall.Millis(q.Time), answer(q), q.Kind, weight(q), clip(q.Host+" "+q.Name, 60), orDash(q.Level),
+		})
+	}
+	return list(w, format, reqs, []string{"request", "waterfall", "start", "took", "status", "kind", "weight", "file", "level"}, rows)
+}
+
 func answer(q waterfall.Request) string {
 	if q.Status == 0 {
 		return "none"
@@ -291,4 +311,20 @@ func weight(q waterfall.Request) string {
 		return "cached"
 	}
 	return size(q.Weight)
+}
+
+// barWidth is how many characters a waterfall takes.
+const barWidth = 32
+
+// bar draws when a request ran: dots while it waited to be sent, then #.
+func bar(q waterfall.Request, end float64) string {
+	if end <= 0 {
+		return strings.Repeat(" ", barWidth)
+	}
+	at := func(ms float64) int { return min(barWidth, int(ms/end*barWidth)) }
+	from := min(at(q.Start), barWidth-1)
+	sent := at(q.Start + q.Phases.Queue)
+	to := max(at(q.End()), from+1)
+	sent = min(sent, to-1)
+	return strings.Repeat(" ", from) + strings.Repeat(".", sent-from) + strings.Repeat("#", to-sent) + strings.Repeat(" ", barWidth-to)
 }
