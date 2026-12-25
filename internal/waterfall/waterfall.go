@@ -587,3 +587,46 @@ func org(host string) string {
 	}
 	return strings.Join(l[max(0, len(l)-n):], ".")
 }
+
+// Detail is one request in full.
+type Detail struct {
+	Request
+	At            time.Time    `json:"at"`
+	IP            string       `json:"ip"`
+	Conn          string       `json:"conn"`
+	StatusText    string       `json:"status_text"`
+	Error         string       `json:"error,omitempty"`
+	InitiatorKind string       `json:"initiator_kind"`
+	Lifetime      float64      `json:"lifetime"` // seconds
+	Age           float64      `json:"age"`
+	Validator     bool         `json:"validator"`
+	Sent          []har.Header `json:"sent"`
+	Headers       []har.Header `json:"headers"`
+	// Path leads from the page's first request to this one.
+	Path     []Request `json:"path"`
+	Findings []Finding `json:"findings"`
+}
+
+// Request returns one request in full.
+func (res *Result) Request(id string) (Detail, bool) {
+	i := slices.IndexFunc(res.reqs, func(r *request) bool { return r.ID == id })
+	if i < 0 {
+		return Detail{}, false
+	}
+	r := res.reqs[i]
+	d := Detail{
+		Request: r.Request, At: r.e.Started, IP: r.e.IP, Conn: r.e.Conn, StatusText: r.e.StatusText, Error: r.e.Error, InitiatorKind: r.e.InitiatorKind,
+		Lifetime: r.cache.Lifetime.Seconds(), Age: r.cache.Age.Seconds(), Validator: r.cache.Validator, Sent: r.e.Request, Headers: r.e.Headers,
+		Path: []Request{}, Findings: []Finding{},
+	}
+	for q := r; q != nil; q = q.parent {
+		d.Path = append(d.Path, q.Request)
+	}
+	slices.Reverse(d.Path)
+	for _, f := range res.Findings {
+		if slices.Contains(f.all, id) {
+			d.Findings = append(d.Findings, f)
+		}
+	}
+	return d, true
+}

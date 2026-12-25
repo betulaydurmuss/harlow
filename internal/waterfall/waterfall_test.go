@@ -250,6 +250,17 @@ func TestFirstPartyFromBudget(t *testing.T) {
 	}
 }
 
+func TestRequestDetail(t *testing.T) {
+	res := analyze(t, "", doc(), call{url: cdn + "a.css", by: home, kind: "stylesheet", at: 60, phases: quick, weight: 900})
+	d, ok := res.Request("r2")
+	if !ok || len(d.Path) != 2 || d.Path[0].ID != "r1" || len(d.Findings) != 2 {
+		t.Errorf("%v %+v", ok, d)
+	}
+	if _, ok := res.Request("r9"); ok {
+		t.Error("found a request that is not there")
+	}
+}
+
 func TestChecksAreComplete(t *testing.T) {
 	seen := map[string]bool{}
 	last := 4
