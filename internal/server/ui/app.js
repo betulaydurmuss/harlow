@@ -291,6 +291,36 @@ async function findingsPage() {
     }) : h('p', { class: 'muted' }, 'No findings here.'));
 }
 
+// --- Hosts -------------------------------------------------------------------------
+async function hostsPage() {
+  const v = await view();
+  if (!v) return noRecording();
+  setNav('hosts');
+  const top = Math.max(...v.hosts.map((x) => x.weight), 1);
+  const sm = v.summary;
+  show(head('Where the page loads from', `${plural(sm.hosts, 'host')}. ${plural(sm.third, 'request')} and ${size(sm.third_weight)} of ${size(sm.weight)} come from outside hosts.`),
+    table([{ label: 'Host' }, { label: 'Weight' }, { label: '', num: true }, { label: 'Requests', num: true }, { label: 'Protocol' }, { label: 'Connections', num: true }, { label: 'Spent connecting', num: true }, { label: 'Half waited at most', num: true }, { label: 'Longest wait', num: true }, { label: 'Longest in line', num: true }, { label: 'Worst' }],
+      v.hosts.map((x) => h('tr', {}, td([h('span', { class: 'mono' }, x.host), x.third ? h('span', { class: 'tag' }, 'outside') : null, h('div', { class: 'muted small mono' }, x.ips.join(', '))]), td(meter(x.weight, top)), td(size(x.weight), 'num'),
+        td(num(x.requests), 'num'), td(x.protos.join(', ') || '–'), td(num(x.connections), 'num'), td(ms(x.connecting), 'num'), td(ms(x.wait), 'num'), td(ms(x.max_wait), 'num'), td(ms(x.queue), 'num'), td(level(x.level))))));
+}
+
+// --- Cache -------------------------------------------------------------------------
+async function cachePage() {
+  const v = await view();
+  if (!v) return noRecording();
+  setNav('cache');
+  const ui = state.cacheUI;
+  const later = (f) => (!f.again ? 'none' : f.checked ? 'ask' : 'load');
+  const has = { load: 0, ask: 0, none: 0 };
+  for (const f of v.files) has[later(f)] += 1;
+  const list = v.files.filter((f) => !ui.show || later(f) === ui.show);
+  show(head('What browsers may keep', 'Every static file by how long it may be used without asking the server. A hollow dot means that no header says so and browsers guess.'),
+    h('div', { class: 'bar' }, h('span', { class: 'muted' }, 'A day later:'), seg([['', 'All'], ['load', ['downloaded again ', h('i', {}, num(has.load))]], ['ask', ['asked for again ', h('i', {}, num(has.ask))]], ['none', ['kept ', h('i', {}, num(has.none))]]], ui.show, (k) => { ui.show = k; route(true); })),
+    table([{ label: 'File' }, { label: 'Weight', num: true }, { label: h('span', { class: 'lifehead' }, LIFE.map(([l]) => h('span', {}, l))) }, { label: 'Headers say' }, { label: 'Downloads', num: true }, { label: 'From cache', num: true }, { label: 'Worst' }],
+      list.slice(0, 500).map((f) => h('tr', {}, td([h('a', { href: `#/request/${f.request}`, class: 'mono' }, f.path), h('div', { class: 'muted small' }, f.host, f.third ? h('span', { class: 'tag' }, 'outside') : null)], 'wide'),
+        td(size(f.weight), 'num'), td(lifetime(f)), td(f.keep), td(num(f.loads), 'num'), td(num(f.cached), 'num'), td(level(f.level))))));
+}
+
 // --- token prompt -----------------------------------------------------------------------
 function askToken() {
   const input = h('input', { type: 'password', placeholder: 'token', 'aria-label': 'API token' });
@@ -338,6 +368,8 @@ async function route(keep) {
   try {
     switch (name) {
       case 'findings': await findingsPage(); break;
+      case 'hosts': await hostsPage(); break;
+      case 'cache': await cachePage(); break;
       default: await loadPage(name === 'request' ? await pageOf(arg) : arg, keep);
     }
     if (keep) window.scrollTo(0, y);
