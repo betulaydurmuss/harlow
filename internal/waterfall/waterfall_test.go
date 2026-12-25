@@ -168,6 +168,8 @@ func TestSplitWithoutPages(t *testing.T) {
 
 func TestFindings(t *testing.T) {
 	css := call{url: cdn + "a.css", by: home, kind: "stylesheet", mime: "text/css", at: 60, phases: quick, keep: year, etag: "1", size: 900, weight: 900}
+	jpg := css
+	jpg.url, jpg.kind, jpg.mime = cdn+"a.jpg", "image", "image/jpeg"
 	mk := func(c call, f func(*call)) call { f(&c); return c }
 	for _, x := range []struct {
 		code   string
@@ -178,6 +180,7 @@ func TestFindings(t *testing.T) {
 		{"server-error", "", []call{doc(), mk(css, func(c *call) { c.status = 503 })}, "answered 503"},
 		{"failed-request", "", []call{doc(), mk(css, func(c *call) { c.status = 404 })}, "answered 404"},
 		{"failed-request", "", []call{doc(), mk(css, func(c *call) { c.status = -1 })}, "blocked, cancelled or cut off"},
+		{"mixed-content", "", []call{doc(), mk(jpg, func(c *call) { c.url = "http://static.shop.example/a.jpg" })}, "image asked for"},
 		{"no-timing", "", []call{mk(doc(), func(c *call) { c.phases = [6]float64{} })}, "1 request without phases"},
 	} {
 		res := analyze(t, x.bud, x.calls...)

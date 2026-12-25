@@ -157,6 +157,9 @@ func (c *checker) answer(r *request) {
 
 // safety checks for what should not have been sent or kept this way.
 func (c *checker) safety(r *request) {
+	if strings.HasPrefix(r.page.URL, "https:") && strings.HasPrefix(r.URL, "http:") && r.Host != "localhost" && !strings.HasPrefix(r.Host, "127.") && (r.parent == nil || r != r.page.doc) && r.Depth > 1 {
+		c.file("mixed-content", r).Detail = r.Kind + " asked for over plain HTTP"
+	}
 }
 
 func millis(d time.Duration) float64 { return float64(d) / float64(time.Millisecond) }
