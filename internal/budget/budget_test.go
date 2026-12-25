@@ -3,6 +3,7 @@ package budget
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 const example = `# the shop
@@ -23,6 +24,27 @@ func load(t *testing.T, s string) *Budget {
 		t.Fatal(err)
 	}
 	return b
+}
+
+func TestLoad(t *testing.T) {
+	b := load(t, example)
+	if b.MaxLoad != 3*time.Second || b.MaxWeight != 1_500_000 || b.MaxRequests != 60 || b.MaxImage != 300_000 || b.MaxScript != 0 {
+		t.Errorf("%+v", b)
+	}
+	if !b.First("www.shop.example") || !b.First("SHOP.example") || b.First("notshop.example") || !b.Allowed("fonts.example") || b.Allowed("a.fonts.example") {
+		t.Error("hosts matched wrongly")
+	}
+	lim := b.Thresholds()
+	if lim.MinCache != 30*24*time.Hour || lim.MaxDepth != 3 || lim.MaxWait != DefaultMaxWait {
+		t.Errorf("%+v", lim)
+	}
+}
+
+func TestNilBudget(t *testing.T) {
+	var b *Budget
+	if b.NamesFirst() || b.NamesThird() || b.First("a") || b.Allowed("a") || b.Thresholds().HeavyImage != DefaultHeavyImage {
+		t.Error("a nil budget has only defaults")
+	}
 }
 
 func TestLoadErrors(t *testing.T) {

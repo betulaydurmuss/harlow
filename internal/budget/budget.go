@@ -85,6 +85,35 @@ func (b *Budget) Thresholds() Thresholds {
 	return t
 }
 
+// Match reports whether a host matches a pattern: equal ignoring case, or
+// below the domain after a leading "*.".
+func Match(pattern, host string) bool {
+	if pattern == "" || host == "" {
+		return false
+	}
+	pattern, host = strings.ToLower(pattern), strings.ToLower(host)
+	if d, ok := strings.CutPrefix(pattern, "*"); ok {
+		return strings.HasPrefix(d, ".") && len(host) > len(d) && strings.HasSuffix(host, d)
+	}
+	return pattern == host
+}
+
+func matchAny(patterns []string, host string) bool {
+	return slices.ContainsFunc(patterns, func(p string) bool { return Match(p, host) })
+}
+
+// NamesFirst reports whether the budget says which hosts are the site's.
+func (b *Budget) NamesFirst() bool { return b != nil && len(b.FirstParty) > 0 }
+
+// NamesThird reports whether the budget lists the outside hosts allowed.
+func (b *Budget) NamesThird() bool { return b != nil && len(b.ThirdParty) > 0 }
+
+// First reports whether host is one of the site's own.
+func (b *Budget) First(host string) bool { return b != nil && matchAny(b.FirstParty, host) }
+
+// Allowed reports whether host is an outside host the site knows about.
+func (b *Budget) Allowed(host string) bool { return b != nil && matchAny(b.ThirdParty, host) }
+
 // maxLine and maxEntries bound a budget file.
 const (
 	maxLine    = 4096
