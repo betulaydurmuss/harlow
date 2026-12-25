@@ -1,6 +1,7 @@
 package har
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -39,5 +40,18 @@ func TestReadChrome(t *testing.T) {
 	}
 	if !e.Started.Equal(time.Date(2026, 12, 14, 9, 0, 0, 250e6, time.UTC)) {
 		t.Errorf("started %v", e.Started)
+	}
+}
+
+func TestReadRefuses(t *testing.T) {
+	for _, s := range []string{"", "[]", "{}", `{"log":`, "<html>", `{"entries":[]}`} {
+		if _, err := Read(strings.NewReader(s)); err == nil {
+			t.Errorf("%q was read", s)
+		} else if s != `{"log":` && !errors.Is(err, ErrFormat) {
+			t.Errorf("%q: %v", s, err)
+		}
+	}
+	if _, err := Read(strings.NewReader(one[:len(one)-40])); err == nil || errors.Is(err, ErrFormat) {
+		t.Errorf("a cut file is a broken HAR file, have %v", err)
 	}
 }
