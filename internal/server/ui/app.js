@@ -353,6 +353,86 @@ async function comparePage() {
         td(x.what), td(h('span', { class: 'mono' }, x.file), 'wide'), td(x.kind), td(size(x.before_weight), 'num'), td(size(x.after_weight), 'num'), td(ms(x.before_time), 'num'), td(ms(x.after_time), 'num'))))));
 }
 
+// --- Budget ------------------------------------------------------------------------
+async function budgetPage() {
+  setNav('budget');
+  const b = await api('/api/budget');
+  const text = h('textarea', { rows: 18, spellcheck: 'false', 'aria-label': 'Budget text' });
+  text.value = state.checkText || b.text;
+  const result = h('div', {});
+  const tell = () => {
+    const r = state.checkResult;
+    result.replaceChildren(...(!r ? [] : [r.ok ? h('p', {}, 'Reads well. Save it to a file and start harlow with ', h('code', {}, '-budget'), '.') : h('p', { class: 'bad-text' }, r.error)]));
+  };
+  tell();
+  const check = async () => {
+    state.checkText = text.value;
+    state.checkResult = await api('/api/budget/check', { method: 'POST', body: text.value }).catch((e) => ({ ok: false, error: e.message }));
+    tell();
+  };
+  const draft = async () => {
+    text.value = (await api(`/api/recordings/${state.cid}/draft`)).text;
+    await check();
+  };
+  show(head(b.budget ? `In force: ${b.budget.source}` : 'No budget in force', b.budget ? 'Pages above a limit are serious findings. With harlow audit -fail-on bad they stop a build.' : 'A budget names the site\'s own hosts and says how long pages may take and how much they may weigh.'),
+    h('div', { class: 'cols' },
+      h('div', {}, h('h2', {}, 'Try a budget'), text, h('div', { class: 'bar' }, h('button', { class: 'primary', onclick: check }, 'Check it'), current() ? h('button', { onclick: draft }, 'Draft one from this recording') : null), result),
+      h('div', {}, h('h2', {}, 'Statements'), table([{ label: 'Statement' }, { label: 'Meaning' }], [
+        ['first-party HOST...', 'the site\'s own hosts; *.example.com covers all below'], ['third-party HOST...', 'outside hosts that may be used; any other is reported'],
+        ['max-load 3s', 'the longest a page may take to load'], ['max-first-byte 900ms', 'the longest until the page starts to arrive'], ['max-requests 45', 'the most requests on a page'],
+        ['max-weight 1.5MB', 'the most a page may weigh on the network'], ['max-script 400KB', 'the same for scripts; max-image for images'], ['max-hosts 8', 'the most hosts a page may use'],
+        ['max-wait 600ms', 'the longest a server may think'], ['max-queue 300ms', 'the longest a request may wait in line'], ['max-blocking 1s', 'the longest files may hold the first paint'], ['max-depth 4', 'the most files in a row'],
+        ['heavy-image 300KB', 'images above this are reported'], ['min-cache 7d', 'the shortest lifetime of static files'],
+      ].map(([a, m]) => h('tr', {}, td(h('code', {}, a)), td(m)))))));
+}
+
+// --- Recordings --------------------------------------------------------------------
+async function recordingsPage() {
+  setNav('recordings');
+  state.recs = await api('/api/recordings');
+  renderPicker();
+  const statusLine = h('p', { class: 'muted' });
+  const input = h('input', { type: 'file', 'aria-label': 'HAR file' });
+  const drop = h('label', { class: 'drop' }, 'Drop a .har file here, or click to choose one.', input);
+  const upload = async (file) => {
+    if (!file) return;
+    statusLine.textContent = `Reading ${file.name}…`;
+    try {
+      const c = await api(`/api/recordings?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file });
+      state.recs = await api('/api/recordings');
+      pick(c.id);
+      location.hash = '#/load';
+    } catch (e) {
+      statusLine.textContent = e.message;
+    }
+  };
+  input.addEventListener('change', () => upload(input.files[0]));
+  drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); upload(e.dataTransfer.files[0]); });
+  show(state.meta.uploads ? [drop, statusLine] : h('p', { class: 'muted' }, 'Uploads are turned off for this panel (-max-upload 0). Start it with the files instead.'),
+    h('section', {}, table([{ label: 'Recording' }, { label: 'Made with' }, { label: 'Pages', num: true }, { label: 'Requests', num: true }, { label: 'Report' }], state.recs.map((c) => h('tr', {},
+      td([h('a', { href: '#/load', onclick: () => pick(c.id) }, c.name), h('div', { class: 'muted small' }, c.source)]), td(c.browser || c.creator || '–'), td(num(c.pages), 'num'), td(num(c.requests), 'num'),
+      td(h('div', { class: 'actions' }, [['markdown', 'Markdown'], ['json', 'JSON'], ['table', 'Text']].map(([f, label]) => h('a', { href: withToken(`/api/recordings/${c.id}/report?format=${f}`) }, label)))))))),
+    h('section', { class: 'prose' }, h('h2', {}, 'Make a recording'), h('p', {}, 'Open the developer tools, choose Network, load the page and save everything as HAR. Leave the cache on to see what returning visitors get. A HAR file holds cookies and answers in full: before you give one to somebody else, run ', h('code', {}, 'harlow scrub'), '.')));
+}
+
+// --- About -------------------------------------------------------------------------
+async function aboutPage() {
+  setNav('about');
+  const m = state.meta || {};
+  const all = await checks();
+  show(h('div', { class: 'prose' },
+    h('p', {}, `harlow ${m.version || ''} reads HAR files, the recordings browsers make of page loads, and works out what the page waited for.`),
+    h('h2', {}, 'The marked chain'),
+    h('p', {}, 'A browser paints nothing until the page, its style sheets and its plain scripts have arrived. harlow takes the last of these to finish and follows it back to the page, through every file that had to load first. Only a change on this chain makes the first paint come sooner.'),
+    h('h2', {}, 'What is a guess'),
+    h('p', {}, 'HAR files do not say which files block painting. harlow goes by the priority Chrome writes down; without it, only style sheets count. What a fix saves is an estimate: text shrinks by about 70% when compressed, and time won in one place may be spent waiting in another.'),
+    h('h2', {}, 'Privacy'),
+    h('p', {}, 'Bodies are skipped while reading, and cookies, credentials and secrets in URLs are masked. Nothing is written to disk or sent anywhere. The panel listens on loopback unless started with ', h('code', {}, '-listen-any'), ', which needs a token.')),
+  h('section', {}, h('h2', {}, 'What it checks'), table([{ label: 'Level' }, { label: 'Finding' }, { label: 'Why it matters' }], all.map((c) => h('tr', {}, td(level(c.level)), td([h('strong', {}, c.title), c.budget ? h('span', { class: 'tag' }, 'needs a budget') : null, h('div', { class: 'mono small muted' }, c.code)]), td(c.why))))));
+}
+
 // --- token prompt -----------------------------------------------------------------------
 function askToken() {
   const input = h('input', { type: 'password', placeholder: 'token', 'aria-label': 'API token' });
@@ -403,6 +483,9 @@ async function route(keep) {
       case 'hosts': await hostsPage(); break;
       case 'cache': await cachePage(); break;
       case 'compare': await comparePage(); break;
+      case 'budget': await budgetPage(); break;
+      case 'recordings': await recordingsPage(); break;
+      case 'about': await aboutPage(); break;
       default: await loadPage(name === 'request' ? await pageOf(arg) : arg, keep);
     }
     if (keep) window.scrollTo(0, y);
