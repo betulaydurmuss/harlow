@@ -69,3 +69,16 @@ func TestLoadErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestUnits(t *testing.T) {
+	for n, want := range map[int64]string{999: "999 B", 1000: "1 KB", 1550: "1.5 KB", 99_999: "99.9 KB", 250_400: "250 KB", 2_000_000: "2 MB", 2_290_000: "2.2 MB"} {
+		if got := Size(n); got != want {
+			t.Errorf("%d: have %s, want %s", n, got, want)
+		}
+	}
+	for d, want := range map[time.Duration]string{600 * time.Millisecond: "600ms", 48 * time.Hour: "2d", 2 * time.Hour: "2h", 90 * time.Second: "1m30s", 20 * time.Minute: "20m"} {
+		if got := Duration(d); got != want {
+			t.Errorf("%v: have %s, want %s", d, got, want)
+		}
+	}
+}

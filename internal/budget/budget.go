@@ -257,3 +257,31 @@ func size(s string) (int64, error) {
 	}
 	return 0, fmt.Errorf("%q is not a size such as 300KB or 2MB", s)
 }
+
+// Size writes n bytes with the unit budgets use.
+func Size(n int64) string {
+	switch {
+	case n < 1000:
+		return fmt.Sprintf("%d B", n)
+	case n < 100_000:
+		return strconv.FormatFloat(float64(n/100)/10, 'f', -1, 64) + " KB"
+	case n < 1_000_000:
+		return fmt.Sprintf("%d KB", n/1000)
+	}
+	return strconv.FormatFloat(float64(n/100_000)/10, 'f', -1, 64) + " MB"
+}
+
+// Duration writes d the way a budget does.
+func Duration(d time.Duration) string {
+	if d >= 24*time.Hour && d%(24*time.Hour) == 0 {
+		return strconv.Itoa(int(d/(24*time.Hour))) + "d"
+	}
+	s := d.String()
+	if strings.HasSuffix(s, "m0s") {
+		s = strings.TrimSuffix(s, "0s")
+	}
+	if strings.HasSuffix(s, "h0m") {
+		s = strings.TrimSuffix(s, "0m")
+	}
+	return s
+}
