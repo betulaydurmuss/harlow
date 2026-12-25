@@ -137,6 +137,9 @@ func (c *checker) run() {
 	c.copies()
 	c.outside()
 	c.protocols()
+	for _, p := range c.pages {
+		c.blocking(p)
+	}
 }
 
 // answer checks that there was one.
@@ -299,6 +302,22 @@ func (c *checker) protocols() {
 		}) {
 			c.hit("old-protocol", KindHost, host, host, reqs...)
 		}
+	}
+}
+
+// blocking checks how long styles and scripts held the first paint.
+func (c *checker) blocking(p *page) {
+	var reqs []*request
+	for _, r := range p.reqs {
+		if r.Blocking {
+			reqs = append(reqs, r)
+		}
+	}
+	if held := p.Unblocked - p.doc.End(); held > millis(c.lim.MaxBlocking) {
+		g := c.hit("render-blocking", KindPage, p.ID, p.Title, reqs...)
+		g.Millis = held
+		last := slices.MaxFunc(reqs, func(a, b *request) int { return cmp.Compare(a.End(), b.End()) })
+		g.Detail = fmt.Sprintf("%s held the page for %s after it arrived, the last one %s", plural(len(reqs), "file"), Millis(held), last.Name)
 	}
 }
 
