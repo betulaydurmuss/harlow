@@ -136,6 +136,7 @@ func (c *checker) run() {
 	}
 	c.copies()
 	c.outside()
+	c.protocols()
 }
 
 // answer checks that there was one.
@@ -280,6 +281,23 @@ func (c *checker) outside() {
 		if r.Third && r.Host != "" && !c.b.Allowed(r.Host) {
 			g := c.host("unlisted-host", r)
 			g.Bytes += max(0, r.Weight)
+		}
+	}
+}
+
+// protocols notes hosts that only speak HTTP/1.
+func (c *checker) protocols() {
+	by := map[string][]*request{}
+	for _, r := range c.all {
+		if r.Cached == "" && r.Proto != "" {
+			by[r.Host] = append(by[r.Host], r)
+		}
+	}
+	for host, reqs := range by {
+		if len(reqs) >= minOld && !slices.ContainsFunc(reqs, func(r *request) bool {
+			return !strings.HasPrefix(r.Proto, "http/1") && !strings.HasPrefix(r.Proto, "http/0")
+		}) {
+			c.hit("old-protocol", KindHost, host, host, reqs...)
 		}
 	}
 }
