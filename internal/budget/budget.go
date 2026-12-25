@@ -285,3 +285,52 @@ func Duration(d time.Duration) string {
 	}
 	return s
 }
+
+// Format writes the budget as a file Load reads back, with note as a
+// comment on top.
+func Format(w io.Writer, b *Budget, note string) error {
+	var out strings.Builder
+	for l := range strings.Lines(note) {
+		out.WriteString("# " + strings.TrimRight(l, "\n") + "\n")
+	}
+	list := func(key string, vals []string) {
+		for part := range slices.Chunk(vals, 5) {
+			out.WriteString(key + " " + strings.Join(part, " ") + "\n")
+		}
+	}
+	list("first-party", b.FirstParty)
+	list("third-party", b.ThirdParty)
+	for _, f := range b.fields() {
+		v := ""
+		switch p := f.at.(type) {
+		case *time.Duration:
+			if *p > 0 {
+				v = Duration(*p)
+			}
+		case *int64:
+			if *p > 0 {
+				v = exact(*p)
+			}
+		case *int:
+			if *p > 0 {
+				v = strconv.Itoa(*p)
+			}
+		}
+		if v != "" {
+			out.WriteString(f.key + " " + v + "\n")
+		}
+	}
+	_, err := io.WriteString(w, out.String())
+	return err
+}
+
+// exact writes a size without losing a byte.
+func exact(n int64) string {
+	switch {
+	case n%100_000 == 0 && n >= 1_000_000:
+		return strconv.FormatFloat(float64(n)/1e6, 'f', -1, 64) + "MB"
+	case n%1000 == 0:
+		return strconv.FormatInt(n/1000, 10) + "KB"
+	}
+	return strconv.FormatInt(n, 10) + "B"
+}

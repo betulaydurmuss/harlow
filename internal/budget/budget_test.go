@@ -70,6 +70,20 @@ func TestLoadErrors(t *testing.T) {
 	}
 }
 
+func TestFormatReadsBack(t *testing.T) {
+	b := load(t, example+"max-wait 1m30s\nheavy-image 1234B\nmax-queue 2h\n")
+	var one, two strings.Builder
+	if err := Format(&one, b, "note\nmore"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(one.String(), "# note\n# more\nfirst-party shop.example *.shop.example\n") {
+		t.Error(one.String())
+	}
+	if err := Format(&two, load(t, one.String()), "note\nmore"); err != nil || one.String() != two.String() {
+		t.Errorf("%v\n%s\n%s", err, one.String(), two.String())
+	}
+}
+
 func TestUnits(t *testing.T) {
 	for n, want := range map[int64]string{999: "999 B", 1000: "1 KB", 1550: "1.5 KB", 99_999: "99.9 KB", 250_400: "250 KB", 2_000_000: "2 MB", 2_290_000: "2.2 MB"} {
 		if got := Size(n); got != want {
