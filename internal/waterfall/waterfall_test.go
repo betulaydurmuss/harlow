@@ -181,6 +181,7 @@ func TestFindings(t *testing.T) {
 		{"failed-request", "", []call{doc(), mk(css, func(c *call) { c.status = 404 })}, "answered 404"},
 		{"failed-request", "", []call{doc(), mk(css, func(c *call) { c.status = -1 })}, "blocked, cancelled or cut off"},
 		{"mixed-content", "", []call{doc(), mk(jpg, func(c *call) { c.url = "http://static.shop.example/a.jpg" })}, "image asked for"},
+		{"secret-in-url", "", []call{doc(), mk(jpg, func(c *call) { c.url += "?api_key=x" })}, "sends api_key"},
 		{"no-timing", "", []call{mk(doc(), func(c *call) { c.phases = [6]float64{} })}, "1 request without phases"},
 	} {
 		res := analyze(t, x.bud, x.calls...)

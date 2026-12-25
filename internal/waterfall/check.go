@@ -160,6 +160,9 @@ func (c *checker) safety(r *request) {
 	if strings.HasPrefix(r.page.URL, "https:") && strings.HasPrefix(r.URL, "http:") && r.Host != "localhost" && !strings.HasPrefix(r.Host, "127.") && (r.parent == nil || r != r.page.doc) && r.Depth > 1 {
 		c.file("mixed-content", r).Detail = r.Kind + " asked for over plain HTTP"
 	}
+	if len(r.e.Secrets) > 0 {
+		c.file("secret-in-url", r).Detail = "sends " + strings.Join(slices.Compact(slices.Sorted(slices.Values(r.e.Secrets))), ", ") + " in the query"
+	}
 }
 
 func millis(d time.Duration) float64 { return float64(d) / float64(time.Millisecond) }
