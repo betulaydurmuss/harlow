@@ -97,3 +97,11 @@ func TestCachedWeighsNothing(t *testing.T) {
 		t.Errorf("%+v", e)
 	}
 }
+
+func TestProto(t *testing.T) {
+	for in, want := range map[string]string{"HTTP/1.1": "http/1.1", "HTTP/2.0": "h2", "http/2": "h2", "h3-29": "h3", "unknown": "", "": ""} {
+		if got := proto(in); got != want {
+			t.Errorf("%q: have %q, want %q", in, got, want)
+		}
+	}
+}
