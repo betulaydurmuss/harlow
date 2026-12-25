@@ -32,6 +32,11 @@ func TestCommands(t *testing.T) {
 		want string
 	}{
 		{"version", 0, "harlow dev"},
+		{"audit BEFORE", 0, "findings: "},
+		{"audit -budget BUDGET BEFORE", 0, "budget shop.budget"},
+		{"audit -fail-on bad BEFORE", 1, "server-error"},
+		{"audit -fail-on bad AFTER", 0, "could be faster"},
+		{"audit -fail-on warn AFTER", 1, "slow-server"},
 	} {
 		args := strings.Fields(strings.NewReplacer("BEFORE", before, "AFTER", after, "BUDGET", f("shop.budget")).Replace(c.args))
 		if code, out, stderr := call(args...); code != c.code || !strings.Contains(out, c.want) {
