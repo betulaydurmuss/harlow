@@ -216,6 +216,9 @@ func (c *checker) bytes(r *request) {
 	if !r.loaded() {
 		return
 	}
+	if r.Size >= minCompress && textual(r.Mime) && r.e.Get("Content-Encoding") == "" && len(r.e.Headers) > 0 {
+		c.kind("uncompressed", r)
+	}
 }
 
 func textual(mime string) bool {
