@@ -55,3 +55,16 @@ func TestReadRefuses(t *testing.T) {
 		t.Errorf("a cut file is a broken HAR file, have %v", err)
 	}
 }
+
+func TestLimits(t *testing.T) {
+	var b strings.Builder
+	b.WriteString(`{"log":{"entries":[{}`)
+	for range MaxEntries + 4 {
+		b.WriteString(",{}")
+	}
+	b.WriteString("]}}")
+	a := read(t, b.String())
+	if len(a.Entries) != MaxEntries || a.Dropped != 5 {
+		t.Errorf("%d entries, %d dropped", len(a.Entries), a.Dropped)
+	}
+}
