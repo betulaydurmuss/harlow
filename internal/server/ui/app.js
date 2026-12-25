@@ -267,6 +267,30 @@ function detailOf(d) {
     h('section', {}, headersOf('Answer headers', d.headers), headersOf('Request headers', d.sent)));
 }
 
+// --- Findings ----------------------------------------------------------------------
+async function findingsPage() {
+  const v = await view();
+  if (!v) return noRecording();
+  setNav('findings');
+  await checks();
+  const ui = state.findUI;
+  const sm = v.summary;
+  const byID = new Map(v.requests.map((r) => [r.id, r]));
+  const list = v.findings.filter((f) => !ui.level || f.level === ui.level);
+  show(head(sm.bad ? 'Something is broken, unsafe or over budget' : sm.warn ? 'This could be faster' : 'Nothing to fix', 'Worst first. The last column is roughly what fixing it would save, on one page load or for one visitor.'),
+    h('div', { class: 'bar' }, seg([['', ['All ', h('i', {}, num(v.findings.length))]], ...[['bad', 'Serious', sm.bad], ['warn', 'Warnings', sm.warn], ['info', 'Notes', sm.info]].map(([k, l, n]) => [k, [`${l} `, h('i', {}, num(n))]])], ui.level, (k) => { ui.level = k; route(true); })),
+    list.length ? list.slice(0, 500).map((f) => {
+      const c = checkFor(f.code);
+      const key = `${state.cid} ${f.code} ${f.subject}`;
+      const box = h('details', { class: 'find', open: ui.open.has(key) },
+        h('summary', {}, level(f.level), h('div', {}, h('strong', {}, f.title), h('div', { class: 'muted small' }, f.detail)), h('div', {}, thing(f)), h('div', { class: 'num' }, saves(f))),
+        h('div', { class: 'body' }, h('p', {}, c.why), h('p', {}, h('strong', {}, 'What to do: '), c.fix),
+          f.requests.length ? h('div', { class: 'chips' }, f.requests.map((id) => h('a', { href: requestHref(byID.get(id)) }, `${id} ${byID.get(id).name}`)), f.count > f.requests.length ? h('span', { class: 'muted small' }, `and ${num(f.count - f.requests.length)} more`) : null) : null));
+      box.addEventListener('toggle', () => (box.open ? ui.open.add(key) : ui.open.delete(key)));
+      return box;
+    }) : h('p', { class: 'muted' }, 'No findings here.'));
+}
+
 // --- token prompt -----------------------------------------------------------------------
 function askToken() {
   const input = h('input', { type: 'password', placeholder: 'token', 'aria-label': 'API token' });
@@ -313,6 +337,7 @@ async function route(keep) {
   const y = keep ? window.scrollY : 0;
   try {
     switch (name) {
+      case 'findings': await findingsPage(); break;
       default: await loadPage(name === 'request' ? await pageOf(arg) : arg, keep);
     }
     if (keep) window.scrollTo(0, y);
