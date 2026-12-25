@@ -195,6 +195,13 @@ func (c *checker) keeping(r *request) {
 	if !r.static() || !r.loaded() || r.Third {
 		return
 	}
+	k := r.cache
+	switch {
+	case !k.Explicit:
+		c.kind("no-lifetime", r)
+	case k.Lifetime < c.lim.MinCache:
+		c.kind("short-lifetime", r)
+	}
 }
 
 // bytes checks for weight that is easily saved.
