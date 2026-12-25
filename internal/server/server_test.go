@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -85,6 +86,24 @@ func TestToken(t *testing.T) {
 	}
 }
 
+func TestUpload(t *testing.T) {
+	const tiny = `{"log":{"entries":[{"request":{"url":"https://a.example/"},"response":{"status":200}}]}}`
+	h := New(Options{Set: set(t), MaxUpload: 200})
+	w := do(h, "POST", "/api/recordings?name=../a%20b.har", tiny)
+	var info store.Info
+	if err := json.Unmarshal(w.Body.Bytes(), &info); err != nil || w.Code != 201 || info.Name != "a_b.har" || info.ID != "3" {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+	for body, code := range map[string]int{"hello": 415, `{"log":{"entries":[`: 400, tiny + strings.Repeat(" ", 10) + strings.Repeat("x", 300): 201, `{"log":{"entries":["` + strings.Repeat("x", 300): 413} {
+		if w := do(h, "POST", "/api/recordings", body); w.Code != code {
+			t.Errorf("%.30q: %d %s", body, w.Code, w.Body)
+		}
+	}
+	if w := do(New(Options{Set: set(t)}), "POST", "/api/recordings", tiny); w.Code != 403 {
+		t.Errorf("uploads are off: %d", w.Code)
+	}
+}
+
 func TestCheckBudget(t *testing.T) {
 	h := New(Options{Set: set(t)})
 	if w := do(h, "POST", "/api/budget/check", "max-load 3s"); !strings.Contains(w.Body.String(), `"ok":true`) {
@@ -95,5 +114,16 @@ func TestCheckBudget(t *testing.T) {
 	}
 	if w := do(h, "POST", "/api/budget/check", strings.Repeat("#", 70<<10)); w.Code != 413 {
 		t.Error(w.Code)
+	}
+}
+
+func TestSafeName(t *testing.T) {
+	for in, want := range map[string]string{"": "recording", "a.har": "a.har", `C:\x\y z.har`: "y_z.har", "/": "recording"} {
+		if got := safeName(in); got != want {
+			t.Errorf("%q: %q", in, got)
+		}
+	}
+	if len(safeName(strings.Repeat("a", 200))) != 80 {
+		t.Error("too long")
 	}
 }

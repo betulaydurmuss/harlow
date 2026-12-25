@@ -7,13 +7,17 @@ import (
 	"bytes"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"path"
 	"strings"
 	"time"
 
 	"github.com/betulaydurmuss/harlow/internal/budget"
+	"github.com/betulaydurmuss/harlow/internal/har"
 	"github.com/betulaydurmuss/harlow/internal/store"
 	"github.com/betulaydurmuss/harlow/internal/waterfall"
 )
@@ -68,6 +72,7 @@ func New(opt Options) *Server {
 	s.mux.Handle("GET /api/recordings", s.guard(func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, s.opt.Set.Infos())
 	}))
+	s.mux.Handle("POST /api/recordings", s.guard(s.upload))
 	s.mux.Handle("GET /api/recordings/{id}", s.guard(s.view))
 	s.mux.Handle("GET /api/recordings/{id}/request", s.guard(s.request))
 	s.mux.Handle("GET /api/recordings/{id}/draft", s.guard(s.draft))
@@ -210,6 +215,56 @@ func (s *Server) checkBudget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, BudgetCheck{OK: true})
+}
+
+// safeName keeps a file name to letters, digits, dot, dash and underscore.
+func safeName(s string) string {
+	s = path.Base(strings.ReplaceAll(s, `\`, "/"))
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '.', r == '-', r == '_':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('_')
+		}
+	}
+	if b.Len() == 0 || s == "." || s == "/" {
+		return "recording"
+	}
+	out := b.String()
+	if len(out) > 80 {
+		out = out[:80]
+	}
+	return out
+}
+
+// upload reads a HAR file posted as the request body.
+func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
+	if s.opt.MaxUpload <= 0 {
+		writeError(w, http.StatusForbidden, "uploads are turned off")
+		return
+	}
+	if s.opt.Set.Full() {
+		writeError(w, http.StatusInsufficientStorage, "no room for more recordings; restart harlow to clear them")
+		return
+	}
+	name := safeName(r.URL.Query().Get("name"))
+	c, err := s.opt.Set.Add(http.MaxBytesReader(w, r.Body, s.opt.MaxUpload), name, "upload")
+	var tooBig *http.MaxBytesError
+	switch {
+	case errors.As(err, &tooBig):
+		writeError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("the file is larger than %d bytes", s.opt.MaxUpload))
+		return
+	case errors.Is(err, har.ErrFormat):
+		writeError(w, http.StatusUnsupportedMediaType, "this is not a HAR file")
+		return
+	case err != nil:
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	s.opt.Log.Info("recording uploaded", "pages", c.Info.Pages, "requests", c.Info.Requests)
+	writeJSON(w, http.StatusCreated, c.Info)
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
