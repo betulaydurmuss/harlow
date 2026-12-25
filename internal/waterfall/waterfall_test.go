@@ -176,3 +176,19 @@ func TestChecksAreComplete(t *testing.T) {
 		t.Error("x is no check")
 	}
 }
+
+func TestOrg(t *testing.T) {
+	for in, want := range map[string]string{"www.shop.example": "shop.example", "a.b.shop.co.uk": "shop.co.uk", "localhost": "localhost", "192.0.2.1": "192.0.2.1", "x.com.tr": "x.com.tr"} {
+		if got := org(in); got != want {
+			t.Errorf("%s: have %s", in, got)
+		}
+	}
+}
+
+func TestMillis(t *testing.T) {
+	for in, want := range map[float64]string{-1: "-", 0: "0ms", 999.4: "999ms", 999.6: "1.0s", 9949: "9.9s", 12_300: "12s", 600_000: "10m"} {
+		if got := Millis(in); got != want {
+			t.Errorf("%v: have %s, want %s", in, got, want)
+		}
+	}
+}
