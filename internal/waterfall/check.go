@@ -202,6 +202,9 @@ func (c *checker) keeping(r *request) {
 	case k.Lifetime < c.lim.MinCache:
 		c.kind("short-lifetime", r)
 	}
+	if !k.Validator && !k.NoStore && !k.Immutable {
+		c.kind("no-validator", r)
+	}
 }
 
 // bytes checks for weight that is easily saved.
