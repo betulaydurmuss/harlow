@@ -219,6 +219,11 @@ func (c *checker) bytes(r *request) {
 	if r.Size >= minCompress && textual(r.Mime) && r.e.Get("Content-Encoding") == "" && len(r.e.Headers) > 0 {
 		c.kind("uncompressed", r)
 	}
+	if n := max(r.Weight, r.Size); r.Kind == Image && n > c.lim.HeavyImage {
+		g := c.file("heavy-image", r)
+		g.Bytes = max(g.Bytes, n-c.lim.HeavyImage)
+		g.Detail = fmt.Sprintf("%s of %s, more than %s", budget.Size(n), orNone(r.Mime, "an unknown type"), budget.Size(c.lim.HeavyImage))
+	}
 }
 
 func textual(mime string) bool {
