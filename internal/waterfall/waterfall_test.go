@@ -202,6 +202,16 @@ func TestFindings(t *testing.T) {
 	}
 }
 
+func TestFirstPartyFromBudget(t *testing.T) {
+	c := call{url: "https://cdn.other.example/a.jpg", by: home, kind: "image", at: 60, phases: quick, weight: 9}
+	if res := analyze(t, "first-party *.shop.example cdn.other.example", doc(), c); res.Requests[1].Third || codes(res) == "" {
+		t.Error("the budget names the host as the site's own")
+	}
+	if res := analyze(t, "", doc(), c); !res.Requests[1].Third {
+		t.Error("another domain is an outside one")
+	}
+}
+
 func TestChecksAreComplete(t *testing.T) {
 	seen := map[string]bool{}
 	last := 4
