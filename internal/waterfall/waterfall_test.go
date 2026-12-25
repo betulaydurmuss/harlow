@@ -167,6 +167,16 @@ func TestSplitWithoutPages(t *testing.T) {
 	}
 }
 
+func TestEmpty(t *testing.T) {
+	res := analyze(t, "max-load 1s")
+	if len(res.Pages) != 0 || len(res.Findings) != 0 || res.Draft("x") == "" {
+		t.Errorf("%+v", res)
+	}
+	if _, ok := Compare(res, "", res, ""); ok {
+		t.Error("nothing to compare")
+	}
+}
+
 func TestFindings(t *testing.T) {
 	css := call{url: cdn + "a.css", by: home, kind: "stylesheet", mime: "text/css", at: 60, phases: quick, keep: year, etag: "1", size: 900, weight: 900}
 	jpg := css
@@ -290,6 +300,17 @@ func TestStableKeepsWords(t *testing.T) {
 		if got := stable(&request{path: in}); got != want {
 			t.Errorf("%s: have %s, want %s", in, got, want)
 		}
+	}
+}
+
+func TestDraftIsMet(t *testing.T) {
+	calls := []call{doc(), {url: "https://tags.metrics.example/t.js", by: home, kind: "script", at: 60, phases: quick, weight: 90_000}}
+	text := analyze(t, "", calls...).Draft("x.har")
+	if res := analyze(t, text, calls...); codes(res) != "" {
+		t.Errorf("the recording breaks its own draft: %s\n%s", codes(res), text)
+	}
+	if !strings.Contains(text, "third-party tags.metrics.example\n") {
+		t.Error(text)
 	}
 }
 
