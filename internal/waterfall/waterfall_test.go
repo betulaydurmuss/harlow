@@ -166,6 +166,30 @@ func TestSplitWithoutPages(t *testing.T) {
 	}
 }
 
+func TestFindings(t *testing.T) {
+	css := call{url: cdn + "a.css", by: home, kind: "stylesheet", mime: "text/css", at: 60, phases: quick, keep: year, etag: "1", size: 900, weight: 900}
+	mk := func(c call, f func(*call)) call { f(&c); return c }
+	for _, x := range []struct {
+		code   string
+		bud    string
+		calls  []call
+		detail string
+	}{
+		{"server-error", "", []call{doc(), mk(css, func(c *call) { c.status = 503 })}, "answered 503"},
+		{"failed-request", "", []call{doc(), mk(css, func(c *call) { c.status = 404 })}, "answered 404"},
+		{"failed-request", "", []call{doc(), mk(css, func(c *call) { c.status = -1 })}, "blocked, cancelled or cut off"},
+	} {
+		res := analyze(t, x.bud, x.calls...)
+		if codes(res) != x.code {
+			t.Errorf("%s: found %q", x.code, codes(res))
+			continue
+		}
+		if f := res.Findings[0]; !strings.Contains(f.Detail, x.detail) || f.Level != CheckFor(x.code).Level {
+			t.Errorf("%s: %s, want %s", x.code, f.Detail, x.detail)
+		}
+	}
+}
+
 func TestChecksAreComplete(t *testing.T) {
 	seen := map[string]bool{}
 	last := 4

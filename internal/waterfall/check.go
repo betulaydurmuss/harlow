@@ -128,10 +128,27 @@ func (c *checker) host(code string, r *request) *group {
 
 func (c *checker) run() {
 	for _, r := range c.all {
+		c.answer(r)
 		c.safety(r)
 		c.waiting(r)
 		c.keeping(r)
 		c.bytes(r)
+	}
+}
+
+// answer checks that there was one.
+func (c *checker) answer(r *request) {
+	switch {
+	case r.Status >= 500:
+		c.file("server-error", r).Detail = strings.TrimSpace(fmt.Sprintf("answered %d %s", r.Status, r.e.StatusText))
+	case r.Status >= 400:
+		c.file("failed-request", r).Detail = strings.TrimSpace(fmt.Sprintf("answered %d %s", r.Status, r.e.StatusText))
+	case r.Status == 0 && r.Cached == "" && !strings.HasPrefix(r.URL, "data:"):
+		why := r.e.Error
+		if why == "" {
+			why = "blocked, cancelled or cut off"
+		}
+		c.file("failed-request", r).Detail = "no answer: " + why
 	}
 }
 
