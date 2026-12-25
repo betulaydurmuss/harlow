@@ -413,6 +413,68 @@ func Cache(w io.Writer, r *store.Recording, format string) error {
 	return list(w, format, files, []string{"file", "kind", "weight", "lifetime", "again a day later", "downloads", "from cache", "level"}, rows)
 }
 
+func delta(m waterfall.Measure) string {
+	if m.Before <= 0 || m.After < 0 {
+		return "-"
+	}
+	return fmt.Sprintf("%+.0f%%", (m.After-m.Before)/m.Before*100)
+}
+
+func amount(unit string, v float64) string {
+	switch {
+	case v < 0:
+		return "-"
+	case unit == "ms":
+		return waterfall.Millis(v)
+	case unit == "bytes":
+		return size(int64(v))
+	}
+	return strconv.FormatFloat(v, 'f', 0, 64)
+}
+
+// Compare writes two page loads side by side. Files that stayed the same
+// are only counted.
+func Compare(w io.Writer, c waterfall.Comparison, format string) error {
+	if err := checkFormat(format); err != nil {
+		return err
+	}
+	if format == JSON {
+		return writeJSON(w, c)
+	}
+	mk := format == Markdown
+	var b strings.Builder
+	title := c.Before.Title
+	if c.After.Title != title {
+		title += " > " + c.After.Title
+	}
+	if mk {
+		title = "# " + md(title)
+	}
+	fmt.Fprintf(&b, "%s\n\n", title)
+	rows := [][]string{}
+	for _, m := range c.Measures {
+		rows = append(rows, []string{m.Name, amount(m.Unit, m.Before), amount(m.Unit, m.After), delta(m)})
+	}
+	table(&b, mk, []string{"measure", "before", "after", "change"}, rows)
+	b.WriteString("\n")
+	rows = rows[:0]
+	same := 0
+	for _, x := range c.Changes {
+		if x.What == waterfall.Same {
+			same++
+			continue
+		}
+		rows = append(rows, []string{x.What, clip(x.File, 70), x.Kind, size(x.BeforeWeight), size(x.AfterWeight), waterfall.Millis(x.BeforeTime), waterfall.Millis(x.AfterTime)})
+	}
+	if len(rows) > 0 {
+		table(&b, mk, []string{"what", "file", "kind", "weight before", "after", "time before", "after"}, rows)
+		b.WriteString("\n")
+	}
+	fmt.Fprintf(&b, "%s about the same.\n", plural(same, "file"))
+	_, err := io.WriteString(w, b.String())
+	return err
+}
+
 // Checks lists the findings harlow can raise.
 func Checks(w io.Writer, format string) error {
 	rows := make([][]string, 0, len(waterfall.Checks))

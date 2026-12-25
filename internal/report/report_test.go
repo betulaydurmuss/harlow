@@ -125,6 +125,19 @@ func TestRequest(t *testing.T) {
 	}
 }
 
+func TestCompare(t *testing.T) {
+	a, z := recording(t, false), recording(t, true)
+	c, ok := waterfall.Compare(a.Result, "", z.Result, "")
+	if !ok {
+		t.Fatal("no comparison")
+	}
+	var b strings.Builder
+	if err := Compare(&b, c, Table); err != nil {
+		t.Fatal(err)
+	}
+	has(t, b.String(), "MEASURE", "-7", "removed", "added", "about the same.")
+}
+
 func TestBar(t *testing.T) {
 	q := waterfall.Request{Start: 50, Time: 50, Phases: waterfall.Phases{Queue: 25}}
 	want := strings.Repeat(" ", 16) + strings.Repeat(".", 8) + strings.Repeat("#", 8)
