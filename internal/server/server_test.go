@@ -1,13 +1,16 @@
 package server
 
 import (
+	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/betulaydurmuss/harlow/internal/budget"
 	"github.com/betulaydurmuss/harlow/internal/demo"
@@ -129,6 +132,33 @@ func TestCheckBudget(t *testing.T) {
 	}
 	if w := do(h, "POST", "/api/budget/check", strings.Repeat("#", 70<<10)); w.Code != 413 {
 		t.Error(w.Code)
+	}
+}
+
+func TestStream(t *testing.T) {
+	s := set(t)
+	srv := httptest.NewServer(New(Options{Set: s, Heartbeat: 50 * time.Millisecond}))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/api/stream", nil)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	seen := map[string]bool{}
+	sc := bufio.NewScanner(res.Body)
+	for sc.Scan() && (!seen[": beat"] || !seen["event: recordings"]) {
+		if sc.Text() == "event: hello" {
+			if _, err := s.Add(strings.NewReader(`{"log":{}}`), "c.har", "x"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		seen[sc.Text()] = true
+	}
+	if !seen["event: recordings"] || !seen[": beat"] {
+		t.Errorf("saw %d lines, %v", len(seen), sc.Err())
 	}
 }
 
