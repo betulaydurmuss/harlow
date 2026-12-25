@@ -2,6 +2,7 @@ package waterfall
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -288,5 +289,20 @@ func TestMillis(t *testing.T) {
 		if got := Millis(in); got != want {
 			t.Errorf("%v: have %s, want %s", in, got, want)
 		}
+	}
+}
+
+func TestFiles(t *testing.T) {
+	res := analyze(t, "", doc(),
+		call{url: cdn + "kept.jpg", by: home, kind: "image", at: 60, phases: quick, keep: year, etag: "1", weight: 9000},
+		call{url: cdn + "bare.jpg", by: home, kind: "image", at: 60, phases: quick, weight: 10},
+		call{url: cdn + "asked.jpg", by: home, kind: "image", at: 60, phases: quick, etag: "1", weight: 5000})
+	fs := res.Files()
+	names := []string{}
+	for _, f := range fs {
+		names = append(names, f.Path)
+	}
+	if !slices.Equal(names, []string{"/bare.jpg", "/asked.jpg", "/kept.jpg"}) || !fs[1].Checked || fs[2].Again || fs[0].Level != Warn {
+		t.Errorf("%+v", fs)
 	}
 }
