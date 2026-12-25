@@ -184,6 +184,10 @@ func (c *checker) waiting(r *request) {
 		g := c.file("slow-server", r)
 		g.Millis = max(g.Millis, over)
 	}
+	if over := r.Phases.Queue - millis(c.lim.MaxQueue); over > 0 {
+		g := c.host("queued", r)
+		g.Millis = max(g.Millis, r.Phases.Queue)
+	}
 }
 
 // keeping checks how long static files of the site may be cached.

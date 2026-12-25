@@ -185,6 +185,7 @@ func TestFindings(t *testing.T) {
 		{"shared-private", "", []call{mk(doc(), func(c *call) { c.keep, c.headers = "public, max-age=60", []string{"Set-Cookie: a=b"} })}, "sets a cookie, and shared caches may keep it 1m"},
 		{"shared-private", "", []call{doc(), mk(jpg, func(c *call) { c.keep, c.sent = "public, "+year, []string{"Authorization: Basic x"} })}, "signed-in user"},
 		{"slow-server", "max-wait 30ms", []call{doc()}, "40ms before the first byte, more than 30ms"},
+		{"queued", "", []call{doc(), mk(css, func(c *call) { c.phases[0] = 400 })}, "1 request waited more than 300ms to be sent, the longest 400ms, over h2"},
 		{"no-timing", "", []call{mk(doc(), func(c *call) { c.phases = [6]float64{} })}, "1 request without phases"},
 	} {
 		res := analyze(t, x.bud, x.calls...)
