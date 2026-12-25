@@ -163,6 +163,14 @@ func (c *checker) safety(r *request) {
 	if len(r.e.Secrets) > 0 {
 		c.file("secret-in-url", r).Detail = "sends " + strings.Join(slices.Compact(slices.Sorted(slices.Values(r.e.Secrets))), ", ") + " in the query"
 	}
+	if r.Status == 200 && r.cache.Shared > 0 {
+		switch signed := r.e.Sent("Authorization") != ""; {
+		case r.e.Get("Set-Cookie") != "" && (r.cache.Public || r.cache.Shared != r.cache.Lifetime || r.cache.Explicit):
+			c.file("shared-private", r).Detail = "sets a cookie, and shared caches may keep it " + cache.Span(r.cache.Shared)
+		case signed && (r.cache.Public || r.cache.Shared != r.cache.Lifetime):
+			c.file("shared-private", r).Detail = "given to a signed-in user, and shared caches may keep it " + cache.Span(r.cache.Shared)
+		}
+	}
 }
 
 func millis(d time.Duration) float64 { return float64(d) / float64(time.Millisecond) }

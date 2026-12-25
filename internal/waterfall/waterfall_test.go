@@ -182,6 +182,8 @@ func TestFindings(t *testing.T) {
 		{"failed-request", "", []call{doc(), mk(css, func(c *call) { c.status = -1 })}, "blocked, cancelled or cut off"},
 		{"mixed-content", "", []call{doc(), mk(jpg, func(c *call) { c.url = "http://static.shop.example/a.jpg" })}, "image asked for"},
 		{"secret-in-url", "", []call{doc(), mk(jpg, func(c *call) { c.url += "?api_key=x" })}, "sends api_key"},
+		{"shared-private", "", []call{mk(doc(), func(c *call) { c.keep, c.headers = "public, max-age=60", []string{"Set-Cookie: a=b"} })}, "sets a cookie, and shared caches may keep it 1m"},
+		{"shared-private", "", []call{doc(), mk(jpg, func(c *call) { c.keep, c.sent = "public, "+year, []string{"Authorization: Basic x"} })}, "signed-in user"},
 		{"no-timing", "", []call{mk(doc(), func(c *call) { c.phases = [6]float64{} })}, "1 request without phases"},
 	} {
 		res := analyze(t, x.bud, x.calls...)
