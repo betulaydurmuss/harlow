@@ -134,6 +134,7 @@ func (c *checker) run() {
 		c.keeping(r)
 		c.bytes(r)
 	}
+	c.copies()
 }
 
 // answer checks that there was one.
@@ -235,6 +236,38 @@ func orNone(s, none string) string {
 		return none
 	}
 	return s
+}
+
+// copies finds files downloaded twice.
+func (c *checker) copies() {
+	had := map[uint64]*request{}
+	order := slices.Clone(c.all)
+	slices.SortStableFunc(order, func(a, b *request) int { return a.e.Started.Compare(b.e.Started) })
+	for _, r := range order {
+		if !r.loaded() || !r.static() || r.Weight == 0 {
+			continue
+		}
+		p := had[r.e.Key]
+		had[r.e.Key] = r
+		if p == nil {
+			continue
+		}
+		since := r.e.Started.Sub(p.e.Started)
+		code, detail := "", ""
+		switch {
+		case p.page == r.page:
+			code, detail = "duplicate-request", "fetched again "+Millis(millis(since))+" after the first time"
+		case since < p.cache.Left():
+			code, detail = "refetched", fmt.Sprintf("the copy from %s before was good for %s", Millis(millis(since)), cache.Span(p.cache.Left()))
+		default:
+			continue
+		}
+		g := c.file(code, r)
+		g.Bytes += max(0, r.Weight)
+		if g.Detail == "" {
+			g.Detail = detail
+		}
+	}
 }
 
 // detail writes the details that need every request of the group.

@@ -189,6 +189,7 @@ func TestFindings(t *testing.T) {
 		{"no-lifetime", "", []call{doc(), mk(css, func(c *call) { c.keep = "" })}, "1 file, 900 B, without Cache-Control"},
 		{"short-lifetime", "", []call{doc(), mk(css, func(c *call) { c.keep = "max-age=60" })}, "kept 1m; want at least 7d"},
 		{"no-validator", "", []call{doc(), mk(css, func(c *call) { c.etag = "" })}, "1 file with neither"},
+		{"duplicate-request", "", []call{doc(), css, mk(css, func(c *call) { c.at = 160 })}, "fetched again 100ms after"},
 		{"uncompressed", "", []call{doc(), mk(css, func(c *call) { c.size, c.weight = 50_000, 50_000 })}, "1 file, 50 KB, without Content-Encoding"},
 		{"heavy-image", "heavy-image 10KB", []call{doc(), mk(jpg, func(c *call) { c.weight = 20_000 })}, "20 KB of image/jpeg, more than 10 KB"},
 		{"cookie-weight", "", []call{doc(), mk(jpg, func(c *call) { c.sent = []string{"Cookie: " + strings.Repeat("x", 1200)} })}, "1.2 KB of cookies with 1 static file"},
