@@ -37,6 +37,12 @@ func TestCommands(t *testing.T) {
 		{"audit -fail-on bad BEFORE", 1, "server-error"},
 		{"audit -fail-on bad AFTER", 0, "could be faster"},
 		{"audit -fail-on warn AFTER", 1, "slow-server"},
+		{"pages BEFORE", 0, "Trail boot"},
+		{"requests -page p1 BEFORE", 0, "hero-winter.jpg"},
+		{"request -id r3 BEFORE", 0, "https://www.shop.example/"},
+		{"hosts BEFORE", 0, "fonts.typehouse.example"},
+		{"cache -format json BEFORE", 0, `"lifetime"`},
+		{"checks", 0, "render-blocking"},
 	} {
 		args := strings.Fields(strings.NewReplacer("BEFORE", before, "AFTER", after, "BUDGET", f("shop.budget")).Replace(c.args))
 		if code, out, stderr := call(args...); code != c.code || !strings.Contains(out, c.want) {
