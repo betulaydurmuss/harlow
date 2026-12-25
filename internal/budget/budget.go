@@ -1,0 +1,201 @@
+// Package budget reads what a site expects of its pages: its own hosts,
+// the outside ones it knows about, how long pages and servers may take
+// and how much a page may weigh.
+package budget
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Defaults for the thresholds a budget does not set.
+const (
+	DefaultMaxWait     = 600 * time.Millisecond
+	DefaultMaxQueue    = 300 * time.Millisecond
+	DefaultMaxBlocking = time.Second
+	DefaultMaxDepth    = 4
+	DefaultHeavyImage  = 300_000
+	DefaultMinCache    = 7 * 24 * time.Hour
+)
+
+// Thresholds are what single requests are compared against.
+type Thresholds struct {
+	// MaxWait is the longest a server may take to answer.
+	MaxWait time.Duration
+	// MaxQueue is the longest a request may wait for a connection.
+	MaxQueue time.Duration
+	// MaxBlocking is the longest styles and scripts may hold the page.
+	MaxBlocking time.Duration
+	// MaxDepth is the longest chain of files that load one another.
+	MaxDepth   int
+	HeavyImage int64
+	// MinCache is the shortest lifetime static files should have.
+	MinCache time.Duration
+}
+
+// Budget is a parsed budget file. Zero values are not set.
+type Budget struct {
+	Source     string   `json:"source"`
+	FirstParty []string `json:"first_party"`
+	ThirdParty []string `json:"third_party"`
+
+	MaxLoad      time.Duration `json:"-"`
+	MaxFirstByte time.Duration `json:"-"`
+	MaxRequests  int           `json:"-"`
+	MaxWeight    int64         `json:"-"`
+	MaxScript    int64         `json:"-"`
+	MaxImage     int64         `json:"-"`
+	MaxHosts     int           `json:"-"`
+
+	Set Thresholds `json:"-"`
+}
+
+// maxLine and maxEntries bound a budget file.
+const (
+	maxLine    = 4096
+	maxEntries = 10000
+)
+
+// Load reads a budget. Errors name source and the line.
+func Load(r io.Reader, source string) (*Budget, error) {
+	b := &Budget{Source: source, FirstParty: []string{}, ThirdParty: []string{}}
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 0, maxLine), maxLine)
+	n, entries := 0, 0
+	seen := map[string]bool{}
+	for sc.Scan() {
+		n++
+		text, _, _ := strings.Cut(sc.Text(), "#")
+		f := strings.Fields(text)
+		if len(f) == 0 {
+			continue
+		}
+		if entries += len(f); entries > maxEntries {
+			return nil, fmt.Errorf("%s:%d: more than %d entries", source, n, maxEntries)
+		}
+		if err := b.statement(f[0], f[1:], seen); err != nil {
+			return nil, fmt.Errorf("%s:%d: %w", source, n, err)
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return nil, fmt.Errorf("%s:%d: %w", source, n+1, err)
+	}
+	return b, nil
+}
+
+func (b *Budget) statement(key string, args []string, seen map[string]bool) error {
+	if len(args) == 0 {
+		return fmt.Errorf("%s needs a value", key)
+	}
+	switch key {
+	case "first-party":
+		return addHosts(&b.FirstParty, args)
+	case "third-party":
+		return addHosts(&b.ThirdParty, args)
+	}
+	if len(args) != 1 {
+		return fmt.Errorf("%s takes one value", key)
+	}
+	if seen[key] {
+		return fmt.Errorf("%s is set twice", key)
+	}
+	seen[key] = true
+	for _, f := range b.fields() {
+		if f.key != key {
+			continue
+		}
+		var err error
+		switch p := f.at.(type) {
+		case *time.Duration:
+			*p, err = duration(args[0])
+		case *int64:
+			*p, err = size(args[0])
+		case *int:
+			if *p, err = strconv.Atoi(args[0]); err != nil || *p < 1 {
+				err = fmt.Errorf("%q is not a number above 0", args[0])
+			}
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", key, err)
+		}
+		return nil
+	}
+	return fmt.Errorf("unknown statement %q", key)
+}
+
+// field is a statement that takes one value.
+type field struct {
+	key string
+	at  any
+}
+
+func (b *Budget) fields() []field {
+	return []field{
+		{"max-load", &b.MaxLoad}, {"max-first-byte", &b.MaxFirstByte}, {"max-requests", &b.MaxRequests}, {"max-weight", &b.MaxWeight},
+		{"max-script", &b.MaxScript}, {"max-image", &b.MaxImage}, {"max-hosts", &b.MaxHosts},
+		{"max-wait", &b.Set.MaxWait}, {"max-queue", &b.Set.MaxQueue}, {"max-blocking", &b.Set.MaxBlocking}, {"max-depth", &b.Set.MaxDepth},
+		{"heavy-image", &b.Set.HeavyImage}, {"min-cache", &b.Set.MinCache},
+	}
+}
+
+func addHosts(list *[]string, args []string) error {
+	for _, a := range args {
+		a = strings.ToLower(strings.TrimSuffix(a, "."))
+		name := strings.TrimPrefix(a, "*.")
+		if name == "" || strings.ContainsAny(name, "*@/") {
+			return fmt.Errorf("%q is not a host name", a)
+		}
+		if !slices.Contains(*list, a) {
+			*list = append(*list, a)
+		}
+	}
+	return nil
+}
+
+func duration(s string) (time.Duration, error) {
+	var d time.Duration
+	var err error
+	if n, ok := strings.CutSuffix(s, "d"); ok {
+		var days int
+		days, err = strconv.Atoi(n)
+		if days > 3650 {
+			return 0, errors.New("more than ten years")
+		}
+		d = time.Duration(days) * 24 * time.Hour
+	} else {
+		d, err = time.ParseDuration(s)
+	}
+	if err != nil {
+		return 0, fmt.Errorf("%q is not a duration such as 600ms, 4s or 7d", s)
+	}
+	if d <= 0 {
+		return 0, errors.New("a duration must be above 0")
+	}
+	return d, nil
+}
+
+var units = []struct {
+	name string
+	n    float64
+}{{"MB", 1e6}, {"KB", 1e3}, {"B", 1}}
+
+func size(s string) (int64, error) {
+	for _, u := range units {
+		n, ok := strings.CutSuffix(strings.ToUpper(s), u.name)
+		if !ok {
+			continue
+		}
+		f, err := strconv.ParseFloat(n, 64)
+		if err != nil || !(f*u.n >= 1 && f*u.n <= 1e12) {
+			break
+		}
+		return int64(f * u.n), nil
+	}
+	return 0, fmt.Errorf("%q is not a size such as 300KB or 2MB", s)
+}
