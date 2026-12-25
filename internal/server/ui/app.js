@@ -321,6 +321,38 @@ async function cachePage() {
         td(size(f.weight), 'num'), td(lifetime(f)), td(f.keep), td(num(f.loads), 'num'), td(num(f.cached), 'num'), td(level(f.level))))));
 }
 
+// --- Compare -----------------------------------------------------------------------
+async function comparePage() {
+  if (!current()) return noRecording();
+  setNav('compare');
+  let q = state.versus;
+  if (!q || !state.recs.some((r) => r.id === q.before) || !state.recs.some((r) => r.id === q.after)) {
+    q = { before: state.recs[0].id, a: 'p1', after: state.recs[state.recs.length - 1].id, b: state.recs.length > 1 ? '' : 'p2' };
+  }
+  state.versus = q;
+  const [va, vb] = [await recording(q.before), await recording(q.after)];
+  if (!va.pages.length || !vb.pages.length) return show(head('Nothing to compare', 'One of these recordings holds no requests.'));
+  if (!va.pages.some((p) => p.id === q.a)) q.a = 'p1';
+  if (q.b && !vb.pages.some((p) => p.id === q.b)) q.b = '';
+  const c = await api(`/api/compare?${new URLSearchParams(q)}`);
+  q.b = c.after.id;
+  const longest = Math.max(c.before.finish, c.after.finish, 1);
+  const unit = (m, v) => (v < 0 ? '–' : m.unit === 'ms' ? ms(v) : m.unit === 'bytes' ? size(v) : num(v));
+  const side = (title, v, rec, pg, p) => h('div', { class: 'pair' }, h('div', { class: 'bar' },
+    h('select', { 'aria-label': `${title} recording`, onchange: (e) => { q[rec] = e.target.value; if (rec === 'before') q.b = ''; q[pg] = ''; if (pg === 'a') q.a = 'p1'; route(true); } }, state.recs.map((r) => h('option', { value: r.id, selected: r.id === q[rec] }, r.name))),
+    h('select', { 'aria-label': `${title} page`, onchange: (e) => { q[pg] = e.target.value; if (pg === 'a') q.b = ''; route(true); } }, v.pages.map((x) => h('option', { value: x.id, selected: x.id === p.id }, x.title)))),
+    h('div', { class: 'row small muted' }, h('span', {}, title), h('span', {}, `load ${ms(p.load)}`)), mini(v.of[p.id].slice(0, 80), longest));
+  const list = c.changes.filter((x) => x.what !== 'same');
+  show(h('div', { class: 'versus' }, side('Before', va, 'before', 'a', c.before), side('After', vb, 'after', 'b', c.after)), h('p', { class: 'legend' }, 'Both drawn on the same scale of time.', PHASES.map(([k, l]) => h('span', {}, swatch(k), l))),
+    h('section', {}, table([{ label: 'Measure' }, { label: 'Before, after' }, { label: 'Before', num: true }, { label: 'After', num: true }, { label: 'Change', num: true }], c.measures.map((m) => {
+      const change = m.before > 0 && m.after >= 0 ? Math.round(((m.after - m.before) / m.before) * 100) : null;
+      return h('tr', {}, td(m.name[0].toUpperCase() + m.name.slice(1)), td(twin(m.before, m.after)), td(unit(m, m.before), 'num'), td(unit(m, m.after), 'num'), td(change == null ? '–' : h('strong', {}, `${change > 0 ? '+' : change < 0 ? '−' : ''}${Math.abs(change)}%`), 'num'));
+    }))),
+    h('section', {}, h('h2', {}, 'Files'), h('p', { class: 'sub small' }, `Largest change first. ${plural(c.changes.length - list.length, 'file')} stayed about the same. A hash in a name is written as *, so that a new build of a file is not taken for another file.`),
+      table([{ label: 'What' }, { label: 'File' }, { label: 'Kind' }, { label: 'Weight before', num: true }, { label: 'After', num: true }, { label: 'Time before', num: true }, { label: 'After', num: true }], list.slice(0, 300).map((x) => h('tr', {},
+        td(x.what), td(h('span', { class: 'mono' }, x.file), 'wide'), td(x.kind), td(size(x.before_weight), 'num'), td(size(x.after_weight), 'num'), td(ms(x.before_time), 'num'), td(ms(x.after_time), 'num'))))));
+}
+
 // --- token prompt -----------------------------------------------------------------------
 function askToken() {
   const input = h('input', { type: 'password', placeholder: 'token', 'aria-label': 'API token' });
@@ -370,6 +402,7 @@ async function route(keep) {
       case 'findings': await findingsPage(); break;
       case 'hosts': await hostsPage(); break;
       case 'cache': await cachePage(); break;
+      case 'compare': await comparePage(); break;
       default: await loadPage(name === 'request' ? await pageOf(arg) : arg, keep);
     }
     if (keep) window.scrollTo(0, y);

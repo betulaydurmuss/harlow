@@ -167,6 +167,14 @@ td.wide { overflow-wrap: anywhere; min-width: 200px; }
 .life .dot { fill: var(--ink); } .life .guess { fill: #fff; stroke: var(--ink); stroke-width: 1.5; }
 .lifehead { display: flex; justify-content: space-between; width: 330px; }
 
+/* compare */
+.versus { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+.pair svg { display: block; width: 100%; height: 130px; border-bottom: 1px solid var(--line); }
+.pair select { width: 100%; }
+.pair .bar { flex-wrap: nowrap; margin-bottom: 8px; }
+.twin { display: block; width: 260px; height: 18px; margin-top: 2px; }
+.twin .was { fill: #b9b9c0; } .twin .is { fill: var(--ink); }
+
 .drop { display: block; border: 1.5px dashed #a5a5ad; border-radius: 6px; padding: 30px; text-align: center; cursor: pointer; }
 .drop:hover, .drop.over { border-color: var(--ink); background: #fffbe0; }
 .drop input { display: block; margin: 12px auto 0; border: 0; max-width: 100%; }
