@@ -4,13 +4,16 @@
 package server
 
 import (
+	"bytes"
 	"crypto/subtle"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/betulaydurmuss/harlow/internal/budget"
 	"github.com/betulaydurmuss/harlow/internal/store"
 	"github.com/betulaydurmuss/harlow/internal/waterfall"
 )
@@ -67,7 +70,10 @@ func New(opt Options) *Server {
 	}))
 	s.mux.Handle("GET /api/recordings/{id}", s.guard(s.view))
 	s.mux.Handle("GET /api/recordings/{id}/request", s.guard(s.request))
+	s.mux.Handle("GET /api/recordings/{id}/draft", s.guard(s.draft))
 	s.mux.Handle("GET /api/compare", s.guard(s.compare))
+	s.mux.Handle("GET /api/budget", s.guard(s.budget))
+	s.mux.Handle("POST /api/budget/check", s.guard(s.checkBudget))
 	s.mux.Handle("GET /api/checks", s.guard(func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, waterfall.Checks)
 	}))
@@ -162,6 +168,48 @@ func (s *Server) compare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, c)
+}
+
+func (s *Server) draft(w http.ResponseWriter, r *http.Request) {
+	if c := s.recording(w, r.PathValue("id")); c != nil {
+		writeJSON(w, http.StatusOK, map[string]string{"text": c.Draft(c.Info.Name)})
+	}
+}
+
+// BudgetView is the budget in force, structured and as text.
+type BudgetView struct {
+	Budget *budget.Budget `json:"budget"`
+	Text   string         `json:"text"`
+}
+
+func (s *Server) budget(w http.ResponseWriter, _ *http.Request) {
+	b := s.opt.Set.Budget()
+	v := BudgetView{Budget: b}
+	if b != nil {
+		var out strings.Builder
+		_ = budget.Format(&out, b, "")
+		v.Text = out.String()
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+// BudgetCheck is the result of reading a budget text.
+type BudgetCheck struct {
+	OK    bool   `json:"ok"`
+	Error string `json:"error,omitempty"`
+}
+
+func (s *Server) checkBudget(w http.ResponseWriter, r *http.Request) {
+	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
+	if err != nil {
+		writeError(w, http.StatusRequestEntityTooLarge, "a budget is at most 64 KiB")
+		return
+	}
+	if _, err := budget.Load(bytes.NewReader(b), "budget"); err != nil {
+		writeJSON(w, http.StatusOK, BudgetCheck{Error: err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, BudgetCheck{OK: true})
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

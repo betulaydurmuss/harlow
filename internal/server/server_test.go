@@ -46,6 +46,8 @@ func TestReads(t *testing.T) {
 		"/api/recordings":                    `"requests":93`,
 		"/api/recordings/1":                  `"files":[`,
 		"/api/recordings/1/request?id=r3":    `"path":[`,
+		"/api/recordings/2/draft":            "max-weight",
+		"/api/budget":                        "max-first-byte 900ms",
 		"/api/checks":                        "render-blocking",
 		"/api/compare?before=1&after=2&a=p2": `"measures":[`,
 		"/":                                  "<title>harlow",
@@ -80,5 +82,18 @@ func TestToken(t *testing.T) {
 	}
 	if w := do(h, "GET", "/", ""); w.Code != 200 {
 		t.Errorf("the page itself needs no token: %d", w.Code)
+	}
+}
+
+func TestCheckBudget(t *testing.T) {
+	h := New(Options{Set: set(t)})
+	if w := do(h, "POST", "/api/budget/check", "max-load 3s"); !strings.Contains(w.Body.String(), `"ok":true`) {
+		t.Error(w.Body)
+	}
+	if w := do(h, "POST", "/api/budget/check", "max-load x"); !strings.Contains(w.Body.String(), "budget:1: max-load") {
+		t.Error(w.Body)
+	}
+	if w := do(h, "POST", "/api/budget/check", strings.Repeat("#", 70<<10)); w.Code != 413 {
+		t.Error(w.Code)
 	}
 }
