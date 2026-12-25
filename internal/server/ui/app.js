@@ -167,7 +167,7 @@ async function loadPage(arg, keep) {
     h('div', { class: 'row' }, h('strong', { title: x.url }, x.title), h('span', { class: 'num' }, ms(x.load >= 0 ? x.load : x.finish))),
     h('div', { class: 'row small muted' }, h('span', {}, plural(x.requests, 'request')), h('span', {}, size(x.weight))), mini(v.of[x.id].slice(0, 80), longest))));
   const y = keep ? page.querySelector('.strip')?.scrollLeft : 0;
-  const body = h('div', { class: `fall ${open ? 'open' : ''}` }, h('div', {}, fallOf(p, all, open)));
+  const body = h('div', { class: `fall ${open ? 'open' : ''}` }, h('div', {}, fallOf(p, all, open)), open ? detailOf(open) : null);
   show(strip,
     h('section', {}, h('dl', { class: 'stats' },
       stat('First byte', ms(p.first_byte), 'first byte'), stat('Nothing blocks painting after', ms(p.unblocked)), stat('DOM ready', ms(p.dom_ready)), stat('Load', ms(p.load), 'load'),
@@ -247,6 +247,24 @@ function phaseList(r) {
 
 function tipOf(r) {
   return h('div', { class: 'tip' }, h('strong', {}, r.name), h('div', { class: 'muted' }, r.cached ? `from the ${r.cached} cache at ${ms(r.start)}` : `${ms(r.start)} to ${ms(r.start + r.time)}`), r.cached ? null : phaseList(r));
+}
+
+function headersOf(title, list) {
+  return h('details', {}, h('summary', {}, `${title} (${list.length})`), h('dl', { class: 'headers mono' }, list.map((x) => h('div', {}, h('strong', {}, x.name), ': ', x.value))));
+}
+
+function detailOf(d) {
+  return h('aside', { class: 'detail', 'aria-label': 'Request' },
+    h('div', { class: 'row' }, h('h1', {}, d.name), h('a', { href: `#/load/${d.page}`, class: 'small' }, 'Close')),
+    h('p', { class: 'small muted mono' }, `${d.method} ${d.url}`),
+    h('section', {}, kv([
+      ['Answer', `${d.status || 'none'} ${d.status_text || d.error || ''}`], ['Kind', [d.kind, d.blocking ? h('span', { class: 'tag' }, 'blocks painting') : null, d.third ? h('span', { class: 'tag' }, 'outside host') : null]],
+      ['Weight', d.cached ? `nothing, from the ${d.cached} cache` : `${size(d.weight)}, ${size(d.size)} unpacked`], ['Protocol', [d.proto || '–', d.priority ? `, priority ${d.priority}` : '']], ['Server', h('span', { class: 'mono' }, d.ip || '–')], ['Cache', d.keep], ['Number', d.id],
+    ])),
+    h('section', {}, h('h2', {}, `${ms(d.time)} from ${ms(d.start)}`), phaseList(d)),
+    d.findings.length ? h('section', {}, h('h2', {}, 'Findings'), h('ul', { class: 'flist' }, d.findings.map((f) => h('li', {}, level(f.level), h('div', {}, h('strong', {}, f.title), h('div', { class: 'muted small' }, f.detail)))))) : null,
+    d.path.length > 1 ? h('section', {}, h('h2', {}, 'How the browser got here'), h('ol', { class: 'path' }, d.path.map((r) => h('li', {}, h('a', { href: requestHref(r) }, r.name), h('span', { class: 'muted small' }, ` ${r.host}, done at ${ms(r.start + r.time)}`))))) : null,
+    h('section', {}, headersOf('Answer headers', d.headers), headersOf('Request headers', d.sent)));
 }
 
 // --- token prompt -----------------------------------------------------------------------

@@ -118,6 +118,19 @@ textarea { font-family: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospac
 .phases { display: grid; grid-template-columns: 14px 1fr auto; gap: 1px 8px; align-items: center; margin-top: 5px; }
 .phases svg { width: 14px; height: 10px; }
 
+/* one request */
+.detail { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; border-left: 1px solid var(--line); padding-left: 24px; }
+.detail h1 { overflow-wrap: anywhere; font-size: 16px; }
+.detail section { margin-top: 20px; }
+.kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 16px; }
+.kv dt { color: var(--soft); }
+.kv dd { overflow-wrap: anywhere; }
+.path li { padding: 3px 0 3px 16px; border-left: 2px solid var(--ink); margin-left: 4px; position: relative; overflow-wrap: anywhere; }
+.path li::before { content: ""; position: absolute; left: -5px; top: 10px; width: 8px; height: 8px; border-radius: 50%; background: #fff; border: 2px solid var(--ink); }
+.path li:last-child::before { background: var(--ink); }
+summary { cursor: pointer; }
+.headers { font-size: 12px; overflow-wrap: anywhere; margin-top: 6px; }
+
 /* levels: a shape and a word, never color alone */
 .lv { align-self: start; line-height: 21px; display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; white-space: nowrap; }
 .lv::before { content: ""; width: 9px; height: 9px; flex: none; }
