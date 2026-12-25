@@ -86,5 +86,16 @@ func (n *Scrubbed) object(name string, v map[string]any) {
 			v["value"] = hidden
 			n.Params++
 		}
+	case "postData", "content":
+		if t, _ := v["text"].(string); t != "" {
+			delete(v, "text")
+			delete(v, "encoding")
+			n.Bodies++
+		}
+	case "_webSocketMessages":
+		if d, _ := v["data"].(string); d != "" {
+			v["data"] = ""
+			n.Bodies++
+		}
 	}
 }
