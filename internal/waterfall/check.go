@@ -150,6 +150,9 @@ func (c *checker) answer(r *request) {
 		}
 		c.file("failed-request", r).Detail = "no answer: " + why
 	}
+	if r.Cached == "" && r.Status > 0 && r.Phases.total() == 0 && !strings.HasPrefix(r.URL, "data:") {
+		c.hit("no-timing", KindPage, r.page.ID, r.page.Title, r)
+	}
 }
 
 // safety checks for what should not have been sent or kept this way.

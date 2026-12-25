@@ -178,6 +178,7 @@ func TestFindings(t *testing.T) {
 		{"server-error", "", []call{doc(), mk(css, func(c *call) { c.status = 503 })}, "answered 503"},
 		{"failed-request", "", []call{doc(), mk(css, func(c *call) { c.status = 404 })}, "answered 404"},
 		{"failed-request", "", []call{doc(), mk(css, func(c *call) { c.status = -1 })}, "blocked, cancelled or cut off"},
+		{"no-timing", "", []call{mk(doc(), func(c *call) { c.phases = [6]float64{} })}, "1 request without phases"},
 	} {
 		res := analyze(t, x.bud, x.calls...)
 		if codes(res) != x.code {
