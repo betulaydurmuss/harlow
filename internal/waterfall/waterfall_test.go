@@ -206,6 +206,23 @@ func TestFindings(t *testing.T) {
 	}
 }
 
+func TestRefetched(t *testing.T) {
+	pages := []m{{"id": "a", "startedDateTime": at(0)}, {"id": "b", "startedDateTime": at(5000)}}
+	img := call{url: cdn + "a.jpg", by: home, kind: "image", page: "a", at: 60, phases: quick, keep: year, etag: "1", weight: 900}
+	d := doc()
+	d.page = "a"
+	d2, img2 := d, img
+	d2.page, d2.at, img2.page, img2.at = "b", 5000, "b", 5060
+	res := Analyze(build(t, pages, d, img, d2, img2), nil)
+	if codes(res) != "refetched" || !strings.Contains(res.Findings[0].Detail, "the copy from 5.0s before was good for 1y") {
+		t.Errorf("%q %+v", codes(res), res.Findings)
+	}
+	img2.cached = "disk"
+	if res := Analyze(build(t, pages, d, img, d2, img2), nil); codes(res) != "" || res.Summary.Cached != 1 {
+		t.Errorf("a cached file is no second download: %q", codes(res))
+	}
+}
+
 func TestFirstPartyFromBudget(t *testing.T) {
 	c := call{url: "https://cdn.other.example/a.jpg", by: home, kind: "image", at: 60, phases: quick, weight: 9}
 	if res := analyze(t, "first-party *.shop.example cdn.other.example", doc(), c); res.Requests[1].Third || codes(res) == "" {
