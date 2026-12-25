@@ -135,6 +135,7 @@ func (c *checker) run() {
 		c.bytes(r)
 	}
 	c.copies()
+	c.outside()
 }
 
 // answer checks that there was one.
@@ -266,6 +267,19 @@ func (c *checker) copies() {
 		g.Bytes += max(0, r.Weight)
 		if g.Detail == "" {
 			g.Detail = detail
+		}
+	}
+}
+
+// outside checks other people's hosts against the budget's list.
+func (c *checker) outside() {
+	if !c.b.NamesThird() {
+		return
+	}
+	for _, r := range c.all {
+		if r.Third && r.Host != "" && !c.b.Allowed(r.Host) {
+			g := c.host("unlisted-host", r)
+			g.Bytes += max(0, r.Weight)
 		}
 	}
 }
