@@ -154,6 +154,15 @@ func TestPhasesAndPage(t *testing.T) {
 	}
 }
 
+func TestSplitWithoutPages(t *testing.T) {
+	pages := []m{{"id": "a", "startedDateTime": at(0)}, {"id": "b", "startedDateTime": at(5000)}, {"id": "empty", "startedDateTime": at(9000)}}
+	a := build(t, pages, doc(), call{url: home + "x", at: 300, page: "gone", phases: quick}, call{url: home + "y", at: 5200, phases: quick}, call{url: home + "z", at: 5100, page: "a", phases: quick})
+	res := Analyze(a, nil)
+	if len(res.Pages) != 2 || res.Pages[0].Requests != 3 || res.Pages[1].Requests != 1 {
+		t.Errorf("%+v", res.Pages)
+	}
+}
+
 func TestChecksAreComplete(t *testing.T) {
 	seen := map[string]bool{}
 	last := 4
