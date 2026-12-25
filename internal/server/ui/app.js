@@ -218,12 +218,35 @@ function chart(p, reqs, open) {
     h('div', { class: 'axis' }, steps(end).map((t, i) => at(h('span', { class: `tick ${i ? '' : 'first'} ${i % 2 ? 'even' : ''}` }, i ? ms(t) : '0'), t)),
       labels.map((l) => at(h('span', { class: `event ${l.t / end > 0.9 ? 'right' : ''}` }, l.name), l.t))),
     h('div', { class: 'names' }, names), plot);
+  let tip = null;
+  let row = -1;
+  const leave = () => { tip?.remove(); tip = null; names[row]?.classList.remove('hover'); row = -1; };
+  plot.addEventListener('pointermove', (e) => {
+    const rect = plot.getBoundingClientRect();
+    const i = Math.floor((e.clientY - rect.top) / ROW);
+    if (!reqs[i]) return leave();
+    if (i !== row) {
+      leave();
+      row = i;
+      names[i].classList.add('hover');
+      tip = tipOf(reqs[i]);
+      plot.append(tip);
+      tip.style.top = `${i > reqs.length / 2 ? i * ROW - tip.offsetHeight - 4 : (i + 1) * ROW + 4}px`;
+    }
+    tip.style.left = `${Math.min(Math.max(0, e.clientX - rect.left - 115), Math.max(0, rect.width - 232))}px`;
+  });
+  plot.addEventListener('pointerleave', leave);
+  plot.addEventListener('click', () => { if (reqs[row]) location.hash = requestHref(reqs[row]); });
   return box;
 }
 
 function phaseList(r) {
   const parts = phasesOf(r);
   return h('div', { class: 'phases' }, PHASES.filter(([k]) => parts[k] >= 0.5).map(([k, label]) => [swatch(k), h('span', {}, label), h('span', { class: 'num' }, ms(parts[k]))]));
+}
+
+function tipOf(r) {
+  return h('div', { class: 'tip' }, h('strong', {}, r.name), h('div', { class: 'muted' }, r.cached ? `from the ${r.cached} cache at ${ms(r.start)}` : `${ms(r.start)} to ${ms(r.start + r.time)}`), r.cached ? null : phaseList(r));
 }
 
 // --- token prompt -----------------------------------------------------------------------
