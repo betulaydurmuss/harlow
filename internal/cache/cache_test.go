@@ -2,6 +2,8 @@ package cache
 
 import (
 	"net/textproto"
+	"testing"
+	"time"
 )
 
 func policy(lines ...string) Policy {
@@ -17,3 +19,33 @@ const (
 	one  = "Mon, 14 Dec 2026 13:00:00 GMT"
 	old  = "Fri, 04 Dec 2026 12:00:00 GMT"
 )
+
+func TestLifetime(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		p        Policy
+		life     time.Duration
+		explicit bool
+		text     string
+	}{
+		{"nothing", policy(), 0, false, "not said"},
+		{"max-age", policy("Cache-Control", "public, max-age=3600"), time.Hour, true, "kept 1h"},
+		{"quoted, odd case", policy("Cache-Control", `Max-Age="60"`), time.Minute, true, "kept 1m"},
+		{"max-age beats Expires", policy("Cache-Control", "max-age=5", "Expires", one, "Date", noon), 5 * time.Second, true, "kept 5s"},
+		{"Expires", policy("Expires", one, "Date", noon), time.Hour, true, "kept 1h"},
+		{"Expires 0", policy("Expires", "0", "Date", noon), 0, true, "stale at once"},
+		{"Expires past", policy("Expires", noon, "Date", one), 0, true, "stale at once"},
+		{"guess", policy("Last-Modified", old, "Date", noon), 24 * time.Hour, false, "not said, guessed 1d"},
+		{"no-store", policy("Cache-Control", "no-store, max-age=60"), 0, true, "never kept"},
+		{"no-cache", policy("Cache-Control", "no-cache"), 0, true, "asked again each time"},
+		{"pragma", policy("Pragma", "no-cache"), 0, true, "asked again each time"},
+		{"vary all", policy("Cache-Control", "max-age=60", "Vary", "*"), 0, true, "asked again each time"},
+		{"negative", policy("Cache-Control", "max-age=-1"), 0, true, "stale at once"},
+		{"not a number", policy("Cache-Control", "max-age=soon"), 0, false, "not said"},
+		{"huge", policy("Cache-Control", "max-age=9999999999999"), maxLifetime, true, "kept 10y"},
+	} {
+		if c.p.Lifetime != c.life || c.p.Explicit != c.explicit || c.p.String() != c.text {
+			t.Errorf("%s: have %v %v %q", c.name, c.p.Lifetime, c.p.Explicit, c.p)
+		}
+	}
+}

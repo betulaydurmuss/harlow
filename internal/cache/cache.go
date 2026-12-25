@@ -69,7 +69,7 @@ func Read(get func(name string) string) Policy {
 		p.NoCache = true
 	}
 	date, dateErr := http.ParseTime(get("Date"))
-	_, modErr := http.ParseTime(get("Last-Modified"))
+	modified, modErr := http.ParseTime(get("Last-Modified"))
 	p.Validator = get("ETag") != "" || modErr == nil
 	p.VaryAll = strings.TrimSpace(get("Vary")) == "*"
 	switch exp := get("Expires"); {
@@ -81,6 +81,8 @@ func Read(get func(name string) string) Policy {
 		if t, err := http.ParseTime(exp); err == nil && dateErr == nil {
 			p.Lifetime = min(max(0, t.Sub(date)), maxLifetime)
 		}
+	case modErr == nil && dateErr == nil && date.After(modified):
+		p.Lifetime = min(date.Sub(modified)/10, 7*24*time.Hour)
 	}
 	if p.NoStore || p.NoCache || p.VaryAll {
 		p.Lifetime = 0
