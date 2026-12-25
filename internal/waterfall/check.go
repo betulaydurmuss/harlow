@@ -205,6 +205,10 @@ func (c *checker) keeping(r *request) {
 	if !k.Validator && !k.NoStore && !k.Immutable {
 		c.kind("no-validator", r)
 	}
+	if r.e.CookieBytes >= minCookies {
+		g := c.host("cookie-weight", r)
+		g.Bytes += int64(r.e.CookieBytes)
+	}
 }
 
 // bytes checks for weight that is easily saved.
