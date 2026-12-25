@@ -42,16 +42,18 @@ func do(h http.Handler, method, url, body string) *httptest.ResponseRecorder {
 func TestReads(t *testing.T) {
 	h := New(Options{Set: set(t)})
 	for url, want := range map[string]string{
-		"/healthz":                           "ok",
-		"/api/meta":                          `"budget":true`,
-		"/api/recordings":                    `"requests":93`,
-		"/api/recordings/1":                  `"files":[`,
-		"/api/recordings/1/request?id=r3":    `"path":[`,
-		"/api/recordings/2/draft":            "max-weight",
-		"/api/budget":                        "max-first-byte 900ms",
-		"/api/checks":                        "render-blocking",
-		"/api/compare?before=1&after=2&a=p2": `"measures":[`,
-		"/":                                  "<title>harlow",
+		"/healthz":                             "ok",
+		"/api/meta":                            `"budget":true`,
+		"/api/recordings":                      `"requests":93`,
+		"/api/recordings/1":                    `"files":[`,
+		"/api/recordings/1/request?id=r3":      `"path":[`,
+		"/api/recordings/2/draft":              "max-weight",
+		"/api/recordings/1/report":             "# Page load audit",
+		"/api/recordings/1/report?format=json": `"findings"`,
+		"/api/budget":                          "max-first-byte 900ms",
+		"/api/checks":                          "render-blocking",
+		"/api/compare?before=1&after=2&a=p2":   `"measures":[`,
+		"/":                                    "<title>harlow",
 	} {
 		w := do(h, "GET", url, "")
 		if w.Code != 200 || !strings.Contains(w.Body.String(), want) {
@@ -59,6 +61,19 @@ func TestReads(t *testing.T) {
 		}
 		if w.Header().Get("Content-Security-Policy") == "" {
 			t.Errorf("%s: no policy header", url)
+		}
+	}
+}
+
+func TestMissing(t *testing.T) {
+	h := New(Options{Set: set(t)})
+	for url, code := range map[string]int{
+		"/api/recordings/9": 404, "/api/recordings/x/request": 404, "/api/recordings/1/request?id=r999": 404, "/api/recordings/9/draft": 404,
+		"/api/recordings/9/report": 404, "/api/recordings/1/report?format=xml": 400,
+		"/api/compare?before=1&after=9": 404, "/api/compare?before=9&after=1": 404, "/api/compare?before=1&after=2&a=p9": 404, "/api/compare?before=1&after=2&b=p9": 404,
+	} {
+		if w := do(h, "GET", url, ""); w.Code != code || !strings.Contains(w.Body.String(), `"error"`) {
+			t.Errorf("%s: %d %s", url, w.Code, w.Body)
 		}
 	}
 }

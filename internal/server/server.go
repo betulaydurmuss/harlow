@@ -18,6 +18,7 @@ import (
 
 	"github.com/betulaydurmuss/harlow/internal/budget"
 	"github.com/betulaydurmuss/harlow/internal/har"
+	"github.com/betulaydurmuss/harlow/internal/report"
 	"github.com/betulaydurmuss/harlow/internal/store"
 	"github.com/betulaydurmuss/harlow/internal/waterfall"
 )
@@ -76,6 +77,7 @@ func New(opt Options) *Server {
 	s.mux.Handle("GET /api/recordings/{id}", s.guard(s.view))
 	s.mux.Handle("GET /api/recordings/{id}/request", s.guard(s.request))
 	s.mux.Handle("GET /api/recordings/{id}/draft", s.guard(s.draft))
+	s.mux.Handle("GET /api/recordings/{id}/report", s.guard(s.report))
 	s.mux.Handle("GET /api/compare", s.guard(s.compare))
 	s.mux.Handle("GET /api/budget", s.guard(s.budget))
 	s.mux.Handle("POST /api/budget/check", s.guard(s.checkBudget))
@@ -215,6 +217,39 @@ func (s *Server) checkBudget(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, BudgetCheck{OK: true})
+}
+
+func (s *Server) report(w http.ResponseWriter, r *http.Request) {
+	c := s.recording(w, r.PathValue("id"))
+	if c == nil {
+		return
+	}
+	format := r.URL.Query().Get("format")
+	ext, ctype := "md", "text/markdown; charset=utf-8"
+	switch format {
+	case report.JSON:
+		ext, ctype = "json", "application/json"
+	case report.Table:
+		ext, ctype = "txt", "text/plain; charset=utf-8"
+	case report.Markdown, "":
+		format = report.Markdown
+	default:
+		writeError(w, http.StatusBadRequest, "format: want markdown, json or table")
+		return
+	}
+	var buf bytes.Buffer
+	name := ""
+	if b := s.opt.Set.Budget(); b != nil {
+		name = b.Source
+	}
+	if err := report.Audit(&buf, c, name, report.Options{Format: format}); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	file := strings.TrimSuffix(safeName(c.Info.Name), path.Ext(c.Info.Name))
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="harlow-%s.%s"`, file, ext))
+	_, _ = w.Write(buf.Bytes())
 }
 
 // safeName keeps a file name to letters, digits, dot, dash and underscore.
