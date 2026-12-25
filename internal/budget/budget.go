@@ -56,6 +56,35 @@ type Budget struct {
 	Set Thresholds `json:"-"`
 }
 
+// Thresholds returns the thresholds with defaults filled in. A nil
+// budget has only defaults.
+func (b *Budget) Thresholds() Thresholds {
+	t := Thresholds{DefaultMaxWait, DefaultMaxQueue, DefaultMaxBlocking, DefaultMaxDepth, DefaultHeavyImage, DefaultMinCache}
+	if b == nil {
+		return t
+	}
+	s := b.Set
+	if s.MaxWait > 0 {
+		t.MaxWait = s.MaxWait
+	}
+	if s.MaxQueue > 0 {
+		t.MaxQueue = s.MaxQueue
+	}
+	if s.MaxBlocking > 0 {
+		t.MaxBlocking = s.MaxBlocking
+	}
+	if s.MaxDepth > 0 {
+		t.MaxDepth = s.MaxDepth
+	}
+	if s.HeavyImage > 0 {
+		t.HeavyImage = s.HeavyImage
+	}
+	if s.MinCache > 0 {
+		t.MinCache = s.MinCache
+	}
+	return t
+}
+
 // maxLine and maxEntries bound a budget file.
 const (
 	maxLine    = 4096
