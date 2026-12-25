@@ -41,6 +41,9 @@ func TestReadChrome(t *testing.T) {
 	if !e.Started.Equal(time.Date(2026, 12, 14, 9, 0, 0, 250e6, time.UTC)) {
 		t.Errorf("started %v", e.Started)
 	}
+	if e.Timings.Connect != 20 || e.Timings.TLS != 30 || e.Timings.DNS != -1 {
+		t.Errorf("TLS must not count twice: %+v", e.Timings)
+	}
 }
 
 func TestReadRefuses(t *testing.T) {

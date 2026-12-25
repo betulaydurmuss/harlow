@@ -402,6 +402,9 @@ func (r rawEntry) entry() Entry {
 	e.Weight = r.weight()
 	t := r.Timings
 	e.Timings = Timings{known(t.Blocked), known(t.DNS), known(t.Connect), known(t.SSL), known(t.Send), known(t.Wait), known(t.Receive)}
+	if x := &e.Timings; x.TLS > 0 && x.Connect >= x.TLS {
+		x.Connect -= x.TLS
+	}
 	return e
 }
 
