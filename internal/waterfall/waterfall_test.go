@@ -262,6 +262,37 @@ func TestRequestDetail(t *testing.T) {
 	}
 }
 
+func TestCompare(t *testing.T) {
+	img := func(name string, w int) call {
+		return call{url: cdn + name, by: home, kind: "image", at: 60, phases: quick, keep: year, etag: "1", weight: w}
+	}
+	a := analyze(t, "", doc(), img("app.1f2e3d4c.jpg", 1000), img("gone.jpg", 50), img("same.jpg", 70))
+	b := analyze(t, "", doc(), img("app.99aa88bb.jpg", 3000), img("same.jpg", 71), img("new.jpg", 60))
+	c, ok := Compare(a, "", b, b.Match(a.Pages[0]))
+	if !ok {
+		t.Fatal("no comparison")
+	}
+	var got []string
+	for _, x := range c.Changes {
+		got = append(got, x.What+" "+x.File)
+	}
+	want := "changed static.shop.example/app.*.jpg, added static.shop.example/new.jpg, removed static.shop.example/gone.jpg, same static.shop.example/same.jpg, same www.shop.example/"
+	if strings.Join(got, ", ") != want {
+		t.Errorf("have %s", strings.Join(got, ", "))
+	}
+	if _, ok := Compare(a, "p7", b, ""); ok {
+		t.Error("there is no p7")
+	}
+}
+
+func TestStableKeepsWords(t *testing.T) {
+	for in, want := range map[string]string{"/js/app-0123456789abcdef.js": "/js/app-*.js", "/facade.js": "/facade.js", "/a.decade.js": "/a.decade.js", "/v/deadbeef01": "/v/deadbeef01"} {
+		if got := stable(&request{path: in}); got != want {
+			t.Errorf("%s: have %s, want %s", in, got, want)
+		}
+	}
+}
+
 func TestChecksAreComplete(t *testing.T) {
 	seen := map[string]bool{}
 	last := 4
