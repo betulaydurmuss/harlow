@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="96" viewBox="0 0 460 96">
+  <path d="M8 22h34v13H8zM42 62h34v13H42z" fill="#f4f4f6"/>
+  <path d="M24 42h38v13H24z" fill="#ffd91a"/>
+  <text x="96" y="56" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="44" font-weight="600" letter-spacing="-1" fill="#f4f4f6">harlow</text>
+  <text x="98" y="80" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" font-size="14" fill="#a9a9b2">what the page was waiting for</text>
+</svg>
